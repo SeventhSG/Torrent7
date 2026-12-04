@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/core"]
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+license = "MIT"
+authors = ["SeventhSG"]
+repository = "https://github.com/SeventhSG/Torrent7"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
