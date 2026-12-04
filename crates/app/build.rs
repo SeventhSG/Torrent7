@@ -1,7 +1,7 @@
 fn main() {
-    let config = slint_build::CompilerConfiguration::new()
-        .with_style("fluent-dark".into())
-        .embed_resources(slint_build::EmbedResourcesKind::EmbedForSoftwareRenderer);
+    // Fonts are not baked in: torrent names come in every script, so the software renderer
+    // has to draw them from the system's fonts as it runs.
+    let config = slint_build::CompilerConfiguration::new().with_style("fluent-dark".into());
     slint_build::compile_with_config("ui/main.slint", config).expect("the interface did not compile");
 
     #[cfg(windows)]

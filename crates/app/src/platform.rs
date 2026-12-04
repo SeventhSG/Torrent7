@@ -38,6 +38,46 @@ pub fn on_screen(_x: i32, _y: i32) -> bool {
     false
 }
 
+/// Windows picks one font for Chinese characters, and it can be a Japanese one that lacks
+/// many simplified forms. Without a second choice those characters are left blank.
+#[cfg(windows)]
+pub fn add_font_fallbacks() {
+    use slint::fontique_012::{fontique, shared_collection};
+    let mut fonts = shared_collection();
+    let extra: Vec<_> = ["Microsoft YaHei", "Microsoft JhengHei", "SimSun-ExtB"]
+        .iter()
+        .filter_map(|name| fonts.family_id(name))
+        .collect();
+    let han = fontique::Script::from_bytes(*b"Hani");
+    fonts.append_fallbacks(fontique::FallbackKey::new(han, None), extra.into_iter());
+}
+
+/// Linux asks fontconfig for each character, so nothing is missing there.
+#[cfg(not(windows))]
+pub fn add_font_fallbacks() {}
+
+/// Whether an icon put in the tray would actually be seen.
+#[cfg(windows)]
+pub fn has_tray_host() -> bool {
+    true
+}
+
+/// Some Linux desktops have no tray at all, and nothing reports that when the icon is made.
+#[cfg(not(windows))]
+pub fn has_tray_host() -> bool {
+    std::process::Command::new("dbus-send")
+        .args([
+            "--session",
+            "--print-reply",
+            "--dest=org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus.NameHasOwner",
+            "string:org.kde.StatusNotifierWatcher",
+        ])
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("boolean true"))
+}
+
 /// The folder itself, or the closest parent that exists, so a folder not made yet still
 /// reports its drive.
 fn existing(dir: &Path) -> Option<&Path> {

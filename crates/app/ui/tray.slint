@@ -2,8 +2,10 @@
 export component Tray inherits SystemTrayIcon {
     in property <image> badge;
     in property <string> status: "Torrent7";
-    in property <string> speeds: "Nothing moving";
-    in property <bool> slow;
+    /// Only things that rarely change go in the menu: any change rebuilds it, even while it
+    /// is open. Live speeds are in the tooltip.
+    in property <string> summary: "No torrents";
+    in-out property <bool> slow;
     in property <[string]> recent;
     in property <bool> has-torrents;
     callback show-window();
@@ -23,7 +25,7 @@ export component Tray inherits SystemTrayIcon {
     clicked => { root.show-window(); }
 
     Menu {
-        MenuItem { title: root.speeds; enabled: false; }
+        MenuItem { title: root.summary; enabled: false; }
         MenuSeparator { }
         MenuItem { title: "Show Torrent7"; activated => { root.show-window(); } }
         MenuItem { title: "Add from clipboard"; activated => { root.add-clipboard(); } }
@@ -31,7 +33,8 @@ export component Tray inherits SystemTrayIcon {
         MenuSeparator { }
         MenuItem { title: "Pause all"; enabled: root.has-torrents; activated => { root.pause-all(); } }
         MenuItem { title: "Resume all"; enabled: root.has-torrents; activated => { root.resume-all(); } }
-        MenuItem { title: "Slow mode"; checkable: true; checked: root.slow; activated => { root.set-slow(!root.slow); } }
+        // Activating writes `checked`, so a one way binding would be lost on the first click.
+        MenuItem { title: "Slow mode"; checkable: true; checked <=> root.slow; activated => { root.set-slow(root.slow); } }
         MenuSeparator { }
         Menu {
             title: "Recently finished";

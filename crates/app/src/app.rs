@@ -549,10 +549,12 @@ impl App {
             status.push_str("\nSlow mode on");
         }
         self.tray.set_status(status.into());
-        // Rewriting an unchanged title would rebuild the menu under the user's pointer.
-        if self.tray.get_speeds() != speeds.as_str() {
-            self.tray.set_speeds(speeds.into());
-        }
+        let summary = if self.service.entries().is_empty() {
+            "No torrents".to_string()
+        } else {
+            format!("{downloading} downloading, {seeding} seeding")
+        };
+        self.tray.set_summary(summary.into());
         self.tray.set_slow(self.service.settings.slow_mode);
         self.tray.set_has_torrents(!self.service.entries().is_empty());
     }

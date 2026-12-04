@@ -104,6 +104,7 @@ fn run(dir: paths::DataDir, args: Vec<String>, hidden: bool) -> Result<(), Strin
 
     let ui = AppWindow::new().map_err(|e| e.to_string())?;
     let tray = Tray::new().map_err(|e| e.to_string())?;
+    platform::add_font_fallbacks();
     ui.global::<Theme>().set_motion(platform::motion_allowed());
 
     let app = App::new(service, ui.clone_strong(), tray.clone_strong(), dir);
@@ -145,6 +146,7 @@ fn run(dir: paths::DataDir, args: Vec<String>, hidden: bool) -> Result<(), Strin
                 false
             }
         };
+    let has_tray = has_tray && platform::has_tray_host();
     with(|app| app.has_tray = has_tray);
     if !hidden || !has_tray {
         ui.show().map_err(|e| e.to_string())?;

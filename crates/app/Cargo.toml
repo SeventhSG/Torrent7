@@ -28,6 +28,7 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "std",
     "system-tray",
     "unstable-winit-030",
+    "unstable-fontique-012",
 ] }
 t7-core = { path = "../core" }
 t7-engine = { path = "../engine" }

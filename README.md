@@ -98,7 +98,7 @@ And the parts most clients leave out:
 
 | Feature | What it does |
 | --- | --- |
-| **Control from the tray** | Live speeds, pause or resume everything, slow mode, add from the clipboard and open recent downloads, without opening the window. The icon shows whether data is moving. |
+| **Control from the tray** | Hover for live speeds. Right click to pause or resume everything, slow mode, add from the clipboard and open recent downloads, without opening the window. The icon shows whether data is moving. |
 | **Create torrents** | Make a `.torrent` from a file or folder and start seeding it. |
 | **When everything has finished** | Quit, sleep or shut down, with a minute to change your mind. |
 | **Safety checks** | A warning for programs, a louder one for programs posing as videos or documents, and a virus scan of finished downloads. |
