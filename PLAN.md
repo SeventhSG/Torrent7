@@ -27,11 +27,11 @@ Working notes for the `rust-rewrite` branch. Delete before the release is tagged
 - [x] Encryption setting, DHT, LPD, UPnP, NAT-PMP, web seeds
 - [x] Loopback download tests (v1, hybrid, v2, encrypted, web seed, upgrade)
 - [x] Speed test, update check, virus scan, VirusTotal (logic; the real internet calls are untried)
-- [ ] Window: table (sort, reorder, resize, choose columns), details, piece map, graph
-- [ ] Add dialog (file choice, free space), remove dialog, settings, speed test page
-- [ ] Tray: live speeds, pause or resume all, slow mode, add from clipboard, recent downloads
-- [ ] Clipboard pickup, watch folder, single instance, magnet and .torrent registration
-- [ ] Portable mode, notifications, keyboard shortcuts, UI state kept between runs
+- [x] Window: table, details, piece map, graph (screenshotted; sorting and dragging untried by hand)
+- [x] Add dialog, remove dialog, settings, speed test page, create torrent (screenshotted, not clicked through)
+- [ ] Tray (written, never shown yet): live speeds, pause or resume all, slow mode, add from clipboard, recent downloads
+- [ ] (written, untried) Clipboard pickup, watch folder, single instance, magnet and .torrent registration
+- [ ] (written, untried) Portable mode, notifications, keyboard shortcuts, UI state kept between runs
 - [ ] Motion: short, runs once, nothing animating while idle
 
 ## Release gate
