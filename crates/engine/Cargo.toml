@@ -1,0 +1,16 @@
+[package]
+name = "t7-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+links = "torrent-rasterbar"
+
+[dependencies]
+cxx = "1"
+t7-core = { path = "../core" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[build-dependencies]
+cxx-build = "1"
