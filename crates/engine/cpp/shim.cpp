@@ -210,6 +210,7 @@ rust::String Session::add(AddSpec const& spec) {
     if (spec.sequential) atp.flags |= lt::torrent_flags::sequential_download;
     atp.flags &= ~lt::torrent_flags::stop_when_ready;
     if (spec.stop_when_ready) atp.flags |= lt::torrent_flags::stop_when_ready;
+    if (spec.want_nothing) atp.flags |= lt::torrent_flags::default_dont_download;
     atp.download_limit = spec.down_limit > 0 ? spec.down_limit : -1;
     atp.upload_limit = spec.up_limit > 0 ? spec.up_limit : -1;
     atp.max_connections = spec.max_connections;

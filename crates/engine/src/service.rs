@@ -468,6 +468,7 @@ impl Service {
             up_limit: (record.up_limit_kib * 1024).clamp(0, i64::from(i32::MAX)) as i32,
             max_connections: self.settings.max_connections_per_torrent as i32,
             file_priorities: meta.map(|m| priorities_for(m, record)).unwrap_or_default(),
+            want_nothing: meta.is_none() && !record.file_priorities.is_empty(),
             ..AddSpec::default()
         }
     }

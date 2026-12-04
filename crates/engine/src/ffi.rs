@@ -38,6 +38,9 @@ pub mod bridge {
         max_connections: i32,
         /// One per file, 0 (skip) to 7. Empty leaves every file at normal.
         file_priorities: Vec<u8>,
+        /// A magnet with unticked files: want nothing until priorities are set from the
+        /// file list. Setting them after it arrives would race the download.
+        want_nothing: bool,
         trackers: Vec<String>,
     }
 
