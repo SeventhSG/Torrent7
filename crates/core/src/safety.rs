@@ -9,6 +9,9 @@ const PROGRAMS: &[&str] = &[
     // Shortcuts and installers that run something when opened.
     "url", "desktop", "chm", "scf", "wsh", "ws", "msp", "msix", "appx", "application", "appref-ms",
     "settingcontent-ms",
+    // Run by an interpreter or add-in host that may well be installed.
+    "py", "pyw", "pyz", "pyzw", "vb", "sct", "wsc", "xll", "inf", "diagcab", "appxbundle",
+    "msixbundle", "library-ms", "searchconnector-ms",
 ];
 
 const MEDIA: &[&str] = &[
@@ -44,6 +47,7 @@ mod tests {
         assert!(is_program("Game/setup.exe"));
         assert!(is_program("Game/setup.EXE. "));
         assert!(!is_program("Film/movie.mkv"));
+        assert!(is_program("tool.pyw") && is_program("addin.XLL"));
         assert!(is_disguised("Film/movie.mp4.exe"));
         assert!(!is_disguised("setup.exe"));
     }
