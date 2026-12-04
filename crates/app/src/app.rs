@@ -27,14 +27,16 @@ thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
 
-/// Runs against the app if it is free. Callbacks never nest, so busy means shutting down.
+/// Runs against the app if it is free. Callbacks are not expected to nest.
 pub fn with(f: impl FnOnce(&mut App)) {
-    APP.with(|cell| {
-        if let Ok(mut guard) = cell.try_borrow_mut()
-            && let Some(app) = guard.as_mut()
-        {
-            f(app);
+    APP.with(|cell| match cell.try_borrow_mut() {
+        Ok(mut guard) => {
+            if let Some(app) = guard.as_mut() {
+                f(app);
+            }
         }
+        // A callback that arrived inside another one would otherwise vanish without a trace.
+        Err(_) => log::warn("ignored a callback that arrived while the app was busy"),
     });
 }
 
@@ -93,7 +95,8 @@ pub struct App {
     /// True once something has downloaded this session, so "when all downloads finish"
     /// never fires on a list that was already complete.
     armed: bool,
-    pub finished_action: i32,
+    /// Set when the computer should power off once everything has been saved.
+    pub power_after_quit: Option<platform::Power>,
     badge: Option<Badge>,
     icons: [slint::Image; 3],
     ticks: u64,
@@ -152,7 +155,7 @@ impl App {
             scanning: false,
             countdown: None,
             armed: false,
-            finished_action: 0,
+            power_after_quit: None,
             badge: None,
             icons: [
                 png(include_bytes!("../assets/tray-idle.png")),
@@ -270,7 +273,7 @@ impl App {
                 }
             }
             // Newest first until a column is chosen.
-            None => shown.sort_by(|a, b| b.record.added_utc.cmp(&a.record.added_utc)),
+            None => shown.sort_by_key(|e| std::cmp::Reverse(e.record.added_utc)),
         }
         self.visible = shown.iter().map(|e| e.id().to_string()).collect();
         for (i, entry) in shown.iter().enumerate() {
@@ -298,6 +301,20 @@ impl App {
     }
 
     pub fn refresh_columns(&mut self) {
+        // The header menu lists every column but Name, ticked when it is showing.
+        let menu: Vec<Column> = uistate::COLUMNS
+            .iter()
+            .enumerate()
+            .skip(1)
+            .map(|(id, &(title, width, right))| Column {
+                id: id as i32,
+                title: title.into(),
+                width,
+                right,
+                shown: self.state.columns.iter().any(|c| c.header == title && c.visible),
+            })
+            .collect();
+        self.ui.set_column_menu(ModelRc::new(VecModel::from(menu)));
         let columns: Vec<Column> = self
             .state
             .columns
@@ -472,7 +489,7 @@ impl App {
         ui.set_port_text(format!("Port {}{mapped}", s.listen_port).into());
         ui.set_peers_text(format!("{} peers", self.service.connections().max(0)).into());
         // Disk space does not change fast enough to ask every second.
-        if self.ticks % 10 == 0 || ui.get_free_text().is_empty() {
+        if self.ticks.is_multiple_of(10) || ui.get_free_text().is_empty() {
             let free = platform::free_space(s.download_dir.as_ref());
             ui.set_free_text(free.map_or_else(String::new, |f| format!("{} free", format::size(f))).into());
         }
@@ -673,7 +690,8 @@ impl App {
         let busy = self.scanning
             || !self.scan_queue.is_empty()
             || self.service.entries().iter().any(|e| e.record.wants_to_run && !e.is_complete());
-        if busy || !self.armed || self.finished_action == 0 || self.countdown.is_some() {
+        let action = self.service.settings.finished_action;
+        if busy || !self.armed || action == 0 || self.countdown.is_some() {
             return;
         }
         // A threat is something to look at, not to sleep on.
@@ -681,7 +699,7 @@ impl App {
             return;
         }
         self.armed = false;
-        match self.finished_action {
+        match action {
             1 => crate::quit(),
             action => {
                 let power = if action == 2 { platform::Power::Sleep } else { platform::Power::ShutDown };
@@ -707,8 +725,17 @@ impl App {
 
     fn countdown_fire(&mut self, power: platform::Power) {
         self.cancel_countdown();
-        self.service.save_session();
-        platform::power(power);
+        match power {
+            platform::Power::Sleep => {
+                self.service.save_session();
+                platform::power(power);
+            }
+            // The engine stops cleanly first, so nothing needs rechecking next time.
+            platform::Power::ShutDown => {
+                self.power_after_quit = Some(power);
+                crate::quit();
+            }
+        }
     }
 
     pub fn countdown_now(&mut self) {
@@ -729,8 +756,10 @@ impl App {
         if let Err(e) = self.ui.show() {
             log::error(&format!("window: {e}"));
         }
-        self.ui.window().set_minimized(false);
-        slint::winit_030::WinitWindowAccessor::with_winit_window(self.ui.window(), |w| w.focus_window());
+        if platform::quiet().is_none() {
+            self.ui.window().set_minimized(false);
+            slint::winit_030::WinitWindowAccessor::with_winit_window(self.ui.window(), |w| w.focus_window());
+        }
         self.ui.invoke_focus_keys();
         self.refresh();
     }

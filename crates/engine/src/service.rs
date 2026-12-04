@@ -967,12 +967,12 @@ impl Service {
         self.run_queue();
         // The answer to this is read on the next tick.
         self.session.post_updates();
-        if self.settings.dht && self.ticks % 15 == 0 {
+        if self.settings.dht && self.ticks.is_multiple_of(15) {
             self.session.request_dht_stats();
         }
 
         self.ticks += 1;
-        if self.ticks % 60 == 0 {
+        if self.ticks.is_multiple_of(60) {
             let busy: Vec<String> = self
                 .entries
                 .iter()

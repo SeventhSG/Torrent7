@@ -241,7 +241,7 @@ impl App {
             notify: s.notify_on_complete,
             tray: s.close_to_tray,
             cache: text(s.disk_cache_mib),
-            finished_action: self.finished_action,
+            finished_action: s.finished_action as i32,
             scan: s.scan_downloads,
             use_virus_total: !key.is_empty(),
             virus_total_key: key.into(),
@@ -285,6 +285,7 @@ impl App {
                 _ => EncryptionMode::Prefer,
             },
             seed_ratio_limit: form.ratio.trim().replace(',', ".").parse().ok().filter(|r: &f64| r.is_finite()).unwrap_or(old.seed_ratio_limit),
+            finished_action: u32::try_from(form.finished_action).unwrap_or(0),
             watch_folder: (!watch.is_empty()).then_some(watch),
             watch_clipboard: form.clipboard,
             notify_on_complete: form.notify,
@@ -293,7 +294,6 @@ impl App {
             virus_total_key: (form.use_virus_total && !key.is_empty()).then_some(key),
             ..old
         };
-        self.finished_action = form.finished_action;
         match self.service.apply_settings(next) {
             Ok(()) => self.toast("Settings saved", "", false),
             Err(e) => self.toast("Could not apply the settings", &e.to_string(), true),

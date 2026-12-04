@@ -103,6 +103,7 @@ export component AppWindow inherits Window {
 
     // ---- table
     in property <[Column]> columns;
+    in property <[Column]> column-menu;
     in property <[Row]> rows;
     in property <length> others-width;
     in property <int> sort-column: -1;
@@ -197,7 +198,6 @@ export component AppWindow inherits Window {
     callback toast-close(int);
     in property <bool> adding;
     in property <bool> drop-hover;
-    in property <string> curtain;
 
     // ---- settings page
     in-out property <SettingsData> settings;
@@ -266,6 +266,7 @@ export component AppWindow inherits Window {
                         padding: 10px;
                         spacing: 2px;
                         VerticalLayout {
+                            vertical-stretch: 0;
                             padding: 6px;
                             spacing: 6px;
                             HorizontalLayout {
@@ -285,11 +286,12 @@ export component AppWindow inherits Window {
                                 clip: true;
                                 if root.graph-down != "": Path { commands: root.graph-down; viewbox-width: 100; viewbox-height: 100; stroke: Theme.accent; stroke-width: 1.5px; fill: transparent; }
                                 if root.graph-up != "": Path { commands: root.graph-up; viewbox-width: 100; viewbox-height: 100; stroke: Theme.up; stroke-width: 1px; fill: transparent; }
-                                Line { y: parent.height - 1px; }
+                                Line { y: parent.height - 1px; z: -1; }
                             }
                             Caption { text: root.limit-text; }
                         }
                         HorizontalLayout {
+                            vertical-stretch: 0;
                             padding: 6px;
                             spacing: 8px;
                             VerticalLayout {
@@ -368,6 +370,7 @@ export component AppWindow inherits Window {
                                 TorrentTable {
                                     visible: root.total-count > 0;
                                     columns: root.columns;
+                                    column-menu: root.column-menu;
                                     rows: root.rows;
                                     others-width: root.others-width;
                                     sort-column: root.sort-column;
@@ -632,18 +635,6 @@ export component AppWindow inherits Window {
                         Btn { kind: 2; icon: Icons.x; hint: "Dismiss"; clicked => { root.toast-close(toast.id); } }
                     }
                 }
-            }
-        }
-
-        if root.curtain != "": Rectangle {
-            background: Theme.bg;
-            TouchArea { }
-            Body {
-                x: 60px;
-                width: parent.width - 120px;
-                y: (parent.height - self.preferred-height) / 2;
-                horizontal-alignment: center;
-                text: root.curtain;
             }
         }
     }

@@ -310,12 +310,11 @@ impl App {
     }
 
     pub fn cancel_add(&mut self) {
-        if let Some(add) = self.add.take() {
-            if let Some(id) = &add.fetching {
+        if let Some(add) = self.add.take()
+            && let Some(id) = &add.fetching {
                 self.service.cancel_metadata(id);
             }
             // A watched file the user declined stays where it is.
-        }
     }
 
     fn add_now(&mut self, torrent: Option<Vec<u8>>, magnet: Option<String>, source: String) {
@@ -345,7 +344,7 @@ impl App {
 
     /// A magnet link on the clipboard, offered once when the window is switched to.
     pub fn offer_clipboard(&mut self) {
-        if !self.service.settings.watch_clipboard {
+        if !self.service.settings.watch_clipboard || platform::quiet().is_some() {
             return;
         }
         let Some(text) = clipboard_text() else { return };
@@ -473,7 +472,7 @@ impl App {
             let Some(folder) = picked.await else { return };
             let to = folder.path().to_string_lossy().into_owned();
             crate::app::with(|app| {
-                if PathBuf::from(&to) == PathBuf::from(&from) {
+                if to == from {
                     return;
                 }
                 match app.service.move_to(&id, &to) {

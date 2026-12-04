@@ -28,15 +28,25 @@ fn main() {
         std::env::args().skip(1).filter(|a| !a.starts_with("--")).collect();
     // Starting minimised to the tray, for launching with the system.
     let hidden = std::env::args().any(|a| a == "--hidden");
-    let dir = paths::data_dir().clone();
+    let dir = match platform::quiet() {
+        // A test run never reads or writes the real list.
+        Some(_) => paths::DataDir::at(
+            std::env::var_os("T7_QUIET_DATA")
+                .map_or_else(|| std::env::temp_dir().join("t7-quiet"), Into::into),
+        ),
+        None => paths::data_dir().clone(),
+    };
     // Clicking a magnet link starts a second copy. Hand the link to the one running.
-    if instance::hand_over(&args) {
+    if platform::quiet().is_none() && instance::hand_over(&args) {
         return;
     }
     log::init(&dir);
     std::panic::set_hook(Box::new(|info| log::error(&format!("panic: {info}"))));
     if let Err(e) = run(dir, args, hidden) {
         log::error(&format!("could not start: {e}"));
+        if platform::quiet().is_some() {
+            return;
+        }
         rfd::MessageDialog::new()
             .set_title("Torrent7 could not start")
             .set_description(e)
@@ -45,14 +55,9 @@ fn main() {
     }
 }
 
-/// Test only: `T7_QUIET_AT=x,y` opens the window there without taking focus.
 fn select_backend() -> Result<(), String> {
-    let quiet = std::env::var("T7_QUIET_AT").ok().and_then(|at| {
-        let (x, y) = at.split_once(',')?;
-        Some((x.parse::<i32>().ok()?, y.parse::<i32>().ok()?))
-    });
     let mut selector = slint::BackendSelector::new().backend_name("winit".into()).renderer_name("software".into());
-    if let Some((x, y)) = quiet {
+    if let Some((x, y)) = platform::quiet() {
         selector = selector.with_winit_window_attributes_hook(move |a| {
             a.with_active(false).with_position(winit::dpi::PhysicalPosition::new(x, y))
         });
@@ -62,11 +67,38 @@ fn select_backend() -> Result<(), String> {
 
 fn run(dir: paths::DataDir, args: Vec<String>, hidden: bool) -> Result<(), String> {
     select_backend()?;
-    let settings = Settings::load(&dir);
-    if let Err(e) = settings.save(&dir) {
+    let quiet = platform::quiet().is_some();
+    // Listen before the engine starts, so a quick second launch cannot start a second one.
+    // What arrives waits in the event loop until the app exists.
+    if !quiet {
+        let listening = instance::listen(|line| {
+            later(move |app| {
+                app.show_window();
+                if !line.is_empty() {
+                    app.add_text(&line, false);
+                }
+            });
+        });
+        if !listening && instance::hand_over(&args) {
+            return Ok(());
+        }
+        if !dir.portable {
+            platform::identify(&dir.cache());
+        }
+    }
+
+    let mut settings = Settings::load(&dir);
+    let mut bind = None;
+    if quiet {
+        settings.dht = false;
+        settings.local_peer_discovery = false;
+        settings.port_forwarding = false;
+        settings.tracker_boost = false;
+        bind = Some("127.0.0.1".to_string());
+    } else if let Err(e) = settings.save(&dir) {
         log::warn(&format!("settings: {e}"));
     }
-    let service = Service::start(settings, dir.clone(), None).map_err(|e| {
+    let service = Service::start(settings, dir.clone(), bind).map_err(|e| {
         format!("{e}\n\nAnother program may be using the same port. Change ListenPort in settings.json and start again.")
     })?;
 
@@ -77,8 +109,15 @@ fn run(dir: paths::DataDir, args: Vec<String>, hidden: bool) -> Result<(), Strin
     let app = App::new(service, ui.clone_strong(), tray.clone_strong(), dir);
     let (width, height) = (app.state.width as f32, app.state.height as f32);
     ui.window().set_size(slint::LogicalSize::new(width, height));
-    if app.state.maximized {
-        ui.window().set_maximized(true);
+    if !quiet {
+        if let (Some(x), Some(y)) = (app.state.x, app.state.y)
+            && platform::on_screen(x as i32, y as i32)
+        {
+            ui.window().set_position(slint::PhysicalPosition::new(x as i32, y as i32));
+        }
+        if app.state.maximized {
+            ui.window().set_maximized(true);
+        }
     }
     app::install(app);
     wire(&ui);
@@ -87,22 +126,19 @@ fn run(dir: paths::DataDir, args: Vec<String>, hidden: bool) -> Result<(), Strin
         app.start();
         app.load_settings();
         app.refresh_tray();
-        app.check_for_updates();
-    });
-
-    instance::listen(|line| {
-        later(move |app| {
-            app.show_window();
-            if !line.is_empty() {
-                app.add_text(&line, false);
-            }
-        });
+        if platform::quiet().is_none() {
+            app.check_for_updates();
+        } else {
+            quiet_view(app);
+        }
     });
 
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, Duration::from_secs(1), || with(App::tick));
 
-    tray.show().map_err(|e| e.to_string())?;
+    if !quiet {
+        tray.show().map_err(|e| e.to_string())?;
+    }
     if !hidden {
         ui.show().map_err(|e| e.to_string())?;
         ui.invoke_focus_keys();
@@ -117,16 +153,50 @@ fn run(dir: paths::DataDir, args: Vec<String>, hidden: bool) -> Result<(), Strin
     timer.stop();
     if let Some(mut app) = app::take() {
         app.service.shutdown();
+        log::info("quit");
+        if let Some(action) = app.power_after_quit {
+            platform::power(action);
+        }
     }
-    log::info("quit");
     Ok(())
+}
+
+/// Test only: `T7_QUIET_VIEW` opens a screen that would otherwise need a click.
+fn quiet_view(app: &mut App) {
+    match std::env::var("T7_QUIET_VIEW").unwrap_or_default().as_str() {
+        "speed" => {
+            app.ui.set_page(1);
+            app.show_speed_page();
+        }
+        "settings" => app.ui.set_page(2),
+        "link" => app.ui.set_dialog(1),
+        "create" => app.open_create(),
+        "details" => Timer::single_shot(Duration::from_millis(1500), || {
+            with(|app| {
+                if let Some(id) = app.visible.first().cloned() {
+                    app.select(vec![id]);
+                }
+            });
+        }),
+        _ => {}
+    }
 }
 
 /// Keeps the window's size and the columns for next time.
 fn remember(app: &mut App) {
     let window = app.ui.window();
+    // Hidden or minimised windows report nonsense, so what was last seen is kept.
+    if platform::quiet().is_some() || !window.is_visible() || window.is_minimized() {
+        app.state.details_height = f64::from(app.ui.get_details_height());
+        app.state.tidy();
+        app.state.save(&app.dir);
+        return;
+    }
     app.state.maximized = window.is_maximized();
-    if !app.state.maximized && !window.is_minimized() {
+    if !app.state.maximized {
+        let position = window.position();
+        app.state.x = Some(f64::from(position.x));
+        app.state.y = Some(f64::from(position.y));
         let size = window.size().to_logical(window.scale_factor());
         if size.width > 0.0 {
             app.state.width = f64::from(size.width);
@@ -138,7 +208,8 @@ fn remember(app: &mut App) {
     app.state.save(&app.dir);
 }
 
-/// Stops transfers cleanly. The window says so, because saving can take a few seconds.
+/// Stops transfers cleanly. Saving can take a few seconds after the loop ends, and a window
+/// that no longer answers is worse than none, so everything leaves the screen first.
 pub fn quit() {
     // Posted rather than run here, so it also works from inside the app's own tick.
     later(|app| {
@@ -147,7 +218,8 @@ pub fn quit() {
         }
         app.quitting = true;
         remember(app);
-        app.ui.set_curtain("Saving where every download got to...".into());
+        let _ = app.ui.hide();
+        let _ = app.tray.hide();
         Timer::single_shot(Duration::from_millis(60), || {
             let _ = slint::quit_event_loop();
         });

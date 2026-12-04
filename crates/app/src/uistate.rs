@@ -8,15 +8,15 @@ use t7_core::{paths::DataDir, write_atomic};
 
 pub const COLUMNS: [(&str, f32, bool); 10] = [
     ("Name", 0.0, false),
-    ("Size", 84.0, true),
-    ("Progress", 140.0, false),
-    ("Status", 128.0, false),
-    ("Down", 88.0, true),
-    ("Up", 84.0, true),
-    ("Time left", 92.0, true),
-    ("Peers", 76.0, true),
-    ("Ratio", 64.0, true),
-    ("Added", 132.0, false),
+    ("Size", 76.0, true),
+    ("Progress", 120.0, false),
+    ("Status", 116.0, false),
+    ("Down", 80.0, true),
+    ("Up", 76.0, true),
+    ("Time left", 76.0, true),
+    ("Peers", 68.0, true),
+    ("Ratio", 52.0, true),
+    ("Added", 124.0, false),
 ];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -93,7 +93,8 @@ impl UiState {
                     header: (*header).into(),
                     width: *width,
                     display_index: i,
-                    visible: true,
+                    // Newest first already says when; the column is there for those who want it.
+                    visible: *header != "Added",
                 })
             })
             .collect();

@@ -51,6 +51,8 @@ pub struct Settings {
     pub encryption: EncryptionMode,
     /// Stop seeding a finished torrent at this share ratio. 0 keeps seeding.
     pub seed_ratio_limit: f64,
+    /// When every download has finished: 0 nothing, 1 quit, 2 sleep, 3 shut down.
+    pub finished_action: u32,
     pub watch_folder: Option<String>,
     pub watch_clipboard: bool,
     pub notify_on_complete: bool,
@@ -99,6 +101,7 @@ impl Default for Settings {
             port_forwarding: true,
             encryption: EncryptionMode::Prefer,
             seed_ratio_limit: 0.0,
+            finished_action: 0,
             watch_folder: None,
             watch_clipboard: true,
             notify_on_complete: true,
@@ -153,6 +156,9 @@ impl Settings {
         self.schedule_from_minute = self.schedule_from_minute.clamp(0, 24 * 60 - 1);
         self.schedule_to_minute = self.schedule_to_minute.clamp(0, 24 * 60 - 1);
         self.seed_ratio_limit = self.seed_ratio_limit.max(0.0);
+        if self.finished_action > 3 {
+            self.finished_action = 0;
+        }
         self
     }
 }

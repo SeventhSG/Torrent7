@@ -1,9 +1,42 @@
 //! The few things that differ between systems: file associations, notifications, free
 //! space, the motion preference and putting the computer to sleep.
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::OnceLock,
+};
 
 use t7_core::log;
+
+/// Test only. `T7_QUIET_AT=x,y` opens the window there without taking focus and cuts the
+/// app off from everything outside its own data folder: loopback networking, no pipe, no
+/// tray, no notifications, no clipboard, no update check, no error boxes.
+pub fn quiet() -> Option<(i32, i32)> {
+    static QUIET: OnceLock<Option<(i32, i32)>> = OnceLock::new();
+    *QUIET.get_or_init(|| {
+        let at = std::env::var("T7_QUIET_AT").ok()?;
+        let (x, y) = at.split_once(',')?;
+        Some((x.trim().parse().ok()?, y.trim().parse().ok()?))
+    })
+}
+
+/// Whether a window whose top left is here would have a title bar you can reach.
+#[cfg(windows)]
+pub fn on_screen(x: i32, y: i32) -> bool {
+    use windows_sys::Win32::{
+        Foundation::POINT,
+        Graphics::Gdi::{MONITOR_DEFAULTTONULL, MonitorFromPoint},
+    };
+    let point = POINT { x: x.saturating_add(100), y: y.saturating_add(10) };
+    // SAFETY: takes a point by value and returns a handle that is only compared with null.
+    !unsafe { MonitorFromPoint(point, MONITOR_DEFAULTTONULL) }.is_null()
+}
+
+/// Other systems place windows themselves.
+#[cfg(not(windows))]
+pub fn on_screen(_x: i32, _y: i32) -> bool {
+    false
+}
 
 /// The folder itself, or the closest parent that exists, so a folder not made yet still
 /// reports its drive.
@@ -54,10 +87,16 @@ pub fn motion_allowed() -> bool {
 }
 
 #[cfg(windows)]
+const APP_ID: &str = "SeventhSG.Torrent7";
+
+#[cfg(windows)]
 pub fn notify(title: &str, text: &str) {
     use tauri_winrt_notification::{Sound, Toast};
-    // Shown under PowerShell's identity until the installer registers an AppUserModelID.
-    let id = if registered_app_id() { "SeventhSG.Torrent7" } else { Toast::POWERSHELL_APP_ID };
+    if quiet().is_some() {
+        return;
+    }
+    // A portable copy writes nothing to the registry, so it borrows PowerShell's identity.
+    let id = if registered_app_id() { APP_ID } else { Toast::POWERSHELL_APP_ID };
     if let Err(e) = Toast::new(id).title(title).text1(text).sound(None::<Sound>).show() {
         log::warn(&format!("notification: {e}"));
     }
@@ -67,12 +106,36 @@ pub fn notify(title: &str, text: &str) {
 fn registered_app_id() -> bool {
     use winreg::{RegKey, enums::HKEY_CURRENT_USER};
     RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey(r"Software\Classes\AppUserModelId\SeventhSG.Torrent7")
+        .open_subkey(format!(r"Software\Classes\AppUserModelId\{APP_ID}"))
         .is_ok()
 }
 
+/// Gives notifications the app's own name and icon.
+#[cfg(windows)]
+pub fn identify(cache: &Path) {
+    use winreg::{RegKey, enums::HKEY_CURRENT_USER};
+    let icon = cache.join("Torrent7-256.png");
+    let written = std::fs::create_dir_all(cache)
+        .and_then(|()| std::fs::write(&icon, include_bytes!("../assets/Torrent7-256.png")))
+        .and_then(|()| {
+            let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
+                .create_subkey(format!(r"Software\Classes\AppUserModelId\{APP_ID}"))?;
+            key.set_value("DisplayName", &"Torrent7")?;
+            key.set_value("IconUri", &icon.as_os_str())
+        });
+    if let Err(e) = written {
+        log::warn(&format!("notification identity: {e}"));
+    }
+}
+
+#[cfg(not(windows))]
+pub fn identify(_cache: &Path) {}
+
 #[cfg(not(windows))]
 pub fn notify(title: &str, text: &str) {
+    if quiet().is_some() {
+        return;
+    }
     if let Err(e) = notify_rust::Notification::new().appname("Torrent7").summary(title).body(text).show() {
         log::warn(&format!("notification: {e}"));
     }
@@ -84,22 +147,65 @@ pub enum Power {
     ShutDown,
 }
 
-/// Fixed programs with fixed arguments; nothing from a torrent reaches them.
-pub fn power(action: Power) {
-    let (program, args): (PathBuf, &[&str]) = if cfg!(windows) {
-        let system = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()))
-            .join("System32");
-        match action {
-            Power::Sleep => (system.join("rundll32.exe"), &["powrprof.dll,SetSuspendState", "0,1,0"]),
-            Power::ShutDown => (system.join("shutdown.exe"), &["/s", "/t", "0"]),
-        }
-    } else {
-        match action {
-            Power::Sleep => ("systemctl".into(), &["suspend"]),
-            Power::ShutDown => ("systemctl".into(), &["poweroff"]),
-        }
+/// Puts the computer to sleep, not into hibernation.
+#[cfg(windows)]
+fn sleep() -> std::io::Result<()> {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, HANDLE, LUID},
+        Security::{
+            AdjustTokenPrivileges, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED,
+            SE_SHUTDOWN_NAME, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
+        },
+        System::{
+            Power::SetSuspendState,
+            Threading::{GetCurrentProcess, OpenProcessToken},
+        },
     };
-    if let Err(e) = std::process::Command::new(program).args(args).spawn() {
+    // SAFETY: every pointer is to a local that outlives its call, and the token is closed.
+    unsafe {
+        // Suspending needs the shutdown privilege, which a user holds but has switched off.
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) != 0 {
+            let mut luid = LUID { LowPart: 0, HighPart: 0 };
+            if LookupPrivilegeValueW(std::ptr::null(), SE_SHUTDOWN_NAME, &mut luid) != 0 {
+                let privileges = TOKEN_PRIVILEGES {
+                    PrivilegeCount: 1,
+                    Privileges: [LUID_AND_ATTRIBUTES { Luid: luid, Attributes: SE_PRIVILEGE_ENABLED }],
+                };
+                AdjustTokenPrivileges(token, 0, &privileges, 0, std::ptr::null_mut(), std::ptr::null_mut());
+            }
+            CloseHandle(token);
+        }
+        // Not hibernate, not forced, wake timers left alone.
+        if SetSuspendState(0, 0, 0) == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn sleep() -> std::io::Result<()> {
+    std::process::Command::new("systemctl").arg("suspend").spawn().map(drop)
+}
+
+/// Fixed programs with fixed arguments; nothing from a torrent reaches them.
+fn shut_down() -> std::io::Result<()> {
+    let (program, args): (PathBuf, &[&str]) = if cfg!(windows) {
+        let system = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        (PathBuf::from(system).join(r"System32\shutdown.exe"), &["/s", "/t", "0"])
+    } else {
+        ("systemctl".into(), &["poweroff"])
+    };
+    std::process::Command::new(program).args(args).spawn().map(drop)
+}
+
+pub fn power(action: Power) {
+    let done = match action {
+        Power::Sleep => sleep(),
+        Power::ShutDown => shut_down(),
+    };
+    if let Err(e) = done {
         log::error(&format!("power: {e}"));
     }
 }
@@ -158,7 +264,7 @@ mod associations {
         let (open_with, _) = extension.create_subkey("OpenWithProgids")?;
         open_with.set_raw_value(
             "Torrent7.torrent",
-            &RegValue { bytes: Vec::new().into(), vtype: REG_NONE },
+            &RegValue { bytes: Vec::new(), vtype: REG_NONE },
         )?;
         if extension.get_value::<String, _>("").map_or(true, |v| v.is_empty()) {
             extension.set_value("", &"Torrent7.torrent")?;

@@ -35,7 +35,7 @@ pub fn hand_over(args: &[String]) -> bool {
 }
 
 /// Listens for later launches. `received` gets each line, possibly empty.
-pub fn listen(received: impl Fn(String) + Send + 'static) {
+pub fn listen(received: impl Fn(String) + Send + 'static) -> bool {
     let name = name();
     let listener = name
         .as_str()
@@ -45,7 +45,7 @@ pub fn listen(received: impl Fn(String) + Send + 'static) {
         Ok(l) => l,
         Err(e) => {
             log::warn(&format!("instance pipe: {e}"));
-            return;
+            return false;
         }
     };
     thread::spawn(move || {
@@ -56,4 +56,5 @@ pub fn listen(received: impl Fn(String) + Send + 'static) {
             }
         }
     });
+    true
 }

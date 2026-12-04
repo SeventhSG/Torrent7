@@ -52,6 +52,7 @@ component Cell inherits Rectangle {
 
 export component TorrentTable inherits Rectangle {
     in property <[Column]> columns;
+    in property <[Column]> column-menu;
     in property <[Row]> rows;
     in property <int> sort-column: -1;
     in property <bool> sort-descending;
@@ -108,15 +109,12 @@ export component TorrentTable inherits Rectangle {
                             MenuItem { title: "Move left"; enabled: i > 0; activated => { root.move-column(column.id, -1); } }
                             MenuItem { title: "Move right"; activated => { root.move-column(column.id, 1); } }
                             MenuSeparator { }
-                            MenuItem { title: "Size"; checkable: true; checked: true; activated => { root.toggle-column(1); } }
-                            MenuItem { title: "Progress"; activated => { root.toggle-column(2); } }
-                            MenuItem { title: "Status"; activated => { root.toggle-column(3); } }
-                            MenuItem { title: "Down"; activated => { root.toggle-column(4); } }
-                            MenuItem { title: "Up"; activated => { root.toggle-column(5); } }
-                            MenuItem { title: "Time left"; activated => { root.toggle-column(6); } }
-                            MenuItem { title: "Peers"; activated => { root.toggle-column(7); } }
-                            MenuItem { title: "Ratio"; activated => { root.toggle-column(8); } }
-                            MenuItem { title: "Added"; activated => { root.toggle-column(9); } }
+                            for entry in root.column-menu: MenuItem {
+                                title: entry.title;
+                                checkable: true;
+                                checked: entry.shown;
+                                activated => { root.toggle-column(entry.id); }
+                            }
                         }
                         head := TouchArea { clicked => { root.sort(column.id); } }
                     }
