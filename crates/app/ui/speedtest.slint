@@ -62,6 +62,7 @@ export component SpeedPage inherits Rectangle {
             if root.down-path != "": Path {
                 commands: root.down-path;
                 viewbox-width: 100;
+                fit: fill;
                 viewbox-height: 100;
                 stroke: Theme.accent;
                 stroke-width: 2px;
@@ -70,6 +71,7 @@ export component SpeedPage inherits Rectangle {
             if root.up-path != "": Path {
                 commands: root.up-path;
                 viewbox-width: 100;
+                fit: fill;
                 viewbox-height: 100;
                 stroke: Theme.up;
                 stroke-width: 2px;

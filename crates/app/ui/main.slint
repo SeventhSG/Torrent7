@@ -284,8 +284,8 @@ export component AppWindow inherits Window {
                             Rectangle {
                                 height: 40px;
                                 clip: true;
-                                if root.graph-down != "": Path { commands: root.graph-down; viewbox-width: 100; viewbox-height: 100; stroke: Theme.accent; stroke-width: 1.5px; fill: transparent; }
-                                if root.graph-up != "": Path { commands: root.graph-up; viewbox-width: 100; viewbox-height: 100; stroke: Theme.up; stroke-width: 1px; fill: transparent; }
+                                if root.graph-down != "": Path { commands: root.graph-down; viewbox-width: 100; viewbox-height: 100; fit: fill; stroke: Theme.accent; stroke-width: 1.5px; fill: transparent; }
+                                if root.graph-up != "": Path { commands: root.graph-up; viewbox-width: 100; viewbox-height: 100; fit: fill; stroke: Theme.up; stroke-width: 1px; fill: transparent; }
                                 Line { y: parent.height - 1px; z: -1; }
                             }
                             Caption { text: root.limit-text; }

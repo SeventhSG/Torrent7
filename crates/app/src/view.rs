@@ -132,8 +132,6 @@ pub fn graph(values: impl ExactSizeIterator<Item = u64>, capacity: usize, peak: 
         let y = 98.0 - 94.0 * (value as f64 / peak).min(1.0);
         path.push_str(&format!("{} {x:.1} {y:.1} ", if i == 0 { "M" } else { "L" }));
     }
-    // An invisible corner to corner pair keeps the path's own box equal to the grid.
-    path.push_str("M 0 0 M 100 100");
     path
 }
 

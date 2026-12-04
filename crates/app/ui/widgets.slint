@@ -163,6 +163,8 @@ export component Check inherits Rectangle {
     accessible-action-default => { self.checked = !self.checked; self.toggled(self.checked); }
     height: 24px;
     min-width: layout.min-width;
+    horizontal-stretch: 0;
+    max-width: layout.preferred-width;
     layout := HorizontalLayout {
         alignment: start;
         spacing: 8px;
@@ -212,6 +214,7 @@ export component Field inherits Rectangle {
             text: root.placeholder;
             color: Theme.faint;
             width: parent.width;
+            y: 0px;
             height: root.multiline ? 18px : parent.height;
         }
         input := TextInput {
