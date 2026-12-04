@@ -144,7 +144,7 @@ And the parts most clients leave out:
 
 | Feature | What it does |
 | --- | --- |
-| **Control from the tray** | Hover for live speeds. Right click to pause or resume everything, switch slow mode, add from the clipboard or open a recent download. The icon shows whether data is moving. |
+| **Control from the tray** | Hover for live speeds. Right click to pause or resume everything, switch slow mode, add from the clipboard or open a recent download. A dot on the icon means data is moving, pause bars mean slow mode. |
 | **Create torrents** | Make a `.torrent` from a file or folder and start seeding it. |
 | **When everything has finished** | Quit, sleep or shut down, with a minute to change your mind. |
 | **Safety checks** | A warning for programs, a louder one for programs posing as videos or documents, and a virus scan of finished downloads. |

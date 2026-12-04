@@ -17,6 +17,7 @@ ASSETS = ROOT / "crates" / "app" / "assets"
 RUST_TOP = (214, 106, 56)
 RUST_BOTTOM = (176, 76, 34)
 INK = (17, 18, 21)
+PAPER = (236, 237, 239)
 
 # One outline: bar, stem, arrowhead.
 MARK = [(25, 22), (75, 22), (75, 37), (53.5, 63), (62.5, 63), (46, 83),
@@ -26,7 +27,10 @@ SS = 4  # supersampling, for clean edges at every size
 
 
 def draw(size: int) -> Image.Image:
-    big = size * SS
+    return logo(size * SS, small=size <= 24).resize((size, size), Image.LANCZOS)
+
+
+def logo(big: int, small: bool) -> Image.Image:
     tile = Image.new("RGBA", (big, big))
     g = ImageDraw.Draw(tile)
     for y in range(big):
@@ -36,29 +40,29 @@ def draw(size: int) -> Image.Image:
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     mask = Image.new("L", (big, big), 0)
     # Tiny icons get squarer corners and a bigger mark, so the 7 stays legible.
-    radius = 0.18 if size <= 24 else 0.235
+    radius = 0.18 if small else 0.235
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, big - 1, big - 1), radius=big * radius, fill=255)
     img.paste(tile, (0, 0), mask)
 
-    scale, offset = (1.12, -6) if size <= 24 else (1.0, 0)
+    scale, offset = (1.12, -6) if small else (1.0, 0)
     pts = [((x * scale + offset) * big / 100, (y * scale + offset) * big / 100) for x, y in MARK]
     ImageDraw.Draw(img).polygon(pts, fill=INK)
-    return img.resize((size, size), Image.LANCZOS)
+    return img
 
 
-def tray(tile, ink, pause_badge=None) -> Image.Image:
-    """The tray states: rust while data moves, graphite at rest, a pause badge in slow mode."""
+def tray(badge=None) -> Image.Image:
+    """The app's own logo, drawn as for small sizes. A dot means data is moving, pause bars
+    mean slow mode."""
     big = 512
-    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    img = logo(big, small=True)
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, big - 1, big - 1), radius=110, fill=tile)
-    k = big / 100 * 1.18
-    off = (big - 100 * k) / 2
-    d.polygon([(off + x * k, off + (y - 2.5) * k) for x, y in MARK], fill=ink)
-    if pause_badge:
-        d.ellipse((big - 230, big - 230, big, big), fill=(14, 15, 17, 255))
-        d.rectangle((big - 165, big - 170, big - 130, big - 60), fill=pause_badge)
-        d.rectangle((big - 100, big - 170, big - 65, big - 60), fill=pause_badge)
+    if badge == "moving":
+        d.ellipse((big - 210, big - 210, big - 1, big - 1), fill=INK)
+        d.ellipse((big - 176, big - 176, big - 35, big - 35), fill=PAPER)
+    elif badge == "slow":
+        d.ellipse((big - 260, big - 260, big - 1, big - 1), fill=INK)
+        d.rectangle((big - 190, big - 195, big - 148, big - 65), fill=PAPER)
+        d.rectangle((big - 112, big - 195, big - 70, big - 65), fill=PAPER)
     return img.resize((64, 64), Image.LANCZOS)
 
 
@@ -69,10 +73,9 @@ def main() -> None:
     frames[-1].save(ASSETS / "Torrent7.ico", sizes=[(s, s) for s in sizes], append_images=frames[:-1])
     draw(256).save(ASSETS / "Torrent7-256.png")
     draw(512).save(ROOT / "assets" / "icon-512.png")
-    accent, graphite, paper = (206, 98, 51, 255), (37, 39, 44, 255), (236, 237, 239, 255)
-    tray(accent, (23, 11, 5, 255)).save(ASSETS / "tray-moving.png")
-    tray(graphite, paper).save(ASSETS / "tray-idle.png")
-    tray(graphite, accent, accent).save(ASSETS / "tray-slow.png")
+    tray().save(ASSETS / "tray-idle.png")
+    tray("moving").save(ASSETS / "tray-moving.png")
+    tray("slow").save(ASSETS / "tray-slow.png")
     print("wrote", ASSETS / "Torrent7.ico", ASSETS / "Torrent7-256.png", ROOT / "assets" / "icon-512.png")
 
 
