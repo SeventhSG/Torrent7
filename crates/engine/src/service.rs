@@ -119,7 +119,7 @@ impl Entry {
     fn new(record: Record) -> Self {
         Self {
             record,
-            status: Status::default(),
+            status: Status { paused: true, state: CHECKING_RESUME, ..Status::default() },
             meta: None,
             error: None,
             moving: false,
@@ -376,7 +376,7 @@ impl Service {
                 service.events.push(Event::Problem(format!("Could not restore \"{name}\": {e}")));
             }
         }
-        service.refresh();
+        service.session.post_updates();
         log::info(&format!(
             "started, {} torrents, port {}",
             service.entries.len(),
@@ -451,6 +451,7 @@ impl Service {
 
         let mut entry = Entry::new(record);
         entry.checking_only = check_only;
+        entry.status.paused = spec.paused;
         // A v2 or hybrid torrent saved under another hash takes the engine's name for it.
         entry.record.id = engine_id;
         entry.meta = meta;
@@ -521,9 +522,8 @@ impl Service {
         self.boost(&id);
         self.save_session();
         self.events.push(Event::Added(id.clone()));
-        self.refresh();
         self.run_queue();
-        self.refresh();
+        self.session.post_updates();
         Ok(id)
     }
 
@@ -620,7 +620,7 @@ impl Service {
         self.session.release_data(id);
         self.save_session();
         self.run_queue();
-        self.refresh();
+        self.session.post_updates();
     }
 
     pub fn pause_all(&mut self) {
@@ -639,7 +639,7 @@ impl Service {
         }
         self.save_session();
         self.run_queue();
-        self.refresh();
+        self.session.post_updates();
     }
 
     pub fn remove(&mut self, id: &str, delete_files: bool) {
@@ -663,8 +663,11 @@ impl Service {
         entry.error = None;
         let then_pause = !entry.record.wants_to_run;
         entry.checking_only = then_pause;
+        // Until the engine reports back, treat it as being checked.
+        entry.status.state = CHECKING_FILES;
+        entry.status.paused = false;
         self.session.recheck(id, then_pause);
-        self.refresh();
+        self.session.post_updates();
     }
 
     /// Moves the downloaded files and keeps going from the new place.
@@ -785,7 +788,10 @@ impl Service {
     }
 
     fn handle_alerts(&mut self) {
-        for alert in self.session.pin_mut().pop_alerts() {
+        let mut updates = Vec::new();
+        let alerts = self.session.pin_mut().pop_alerts(&mut updates);
+        self.refresh(updates);
+        for alert in alerts {
             let id = alert.id.clone();
             match alert.kind {
                 ALERT_RESUME => {
@@ -876,10 +882,13 @@ impl Service {
         self.session.request_resume_data(id);
     }
 
-    /// Reads the engine's current state into the entries.
-    fn refresh(&mut self) {
+    /// Reads what changed into the entries.
+    fn refresh(&mut self, updates: Vec<Status>) {
+        if updates.is_empty() {
+            return;
+        }
         let mut statuses: HashMap<String, Status> =
-            self.session.statuses().into_iter().map(|s| (s.id.clone(), s)).collect();
+            updates.into_iter().map(|s| (s.id.clone(), s)).collect();
         let mut missing_meta = Vec::new();
         for entry in &mut self.entries {
             let Some(status) = statuses.remove(&entry.record.id) else { continue };
@@ -898,6 +907,10 @@ impl Service {
                 missing_meta.push(entry.record.id.clone());
             }
             entry.status = status;
+            // A report queued before a pause must not make it look running again.
+            if !entry.record.wants_to_run && !entry.checking_only {
+                entry.status.paused = true;
+            }
         }
         // The alert is the usual way, this covers a magnet whose metadata was already known.
         for id in missing_meta {
@@ -911,7 +924,6 @@ impl Service {
             log::warn(&format!("limits: {e}"));
         }
         self.handle_alerts();
-        self.refresh();
         self.history.add(self.down_rate(), self.up_rate());
 
         let ratio_limit = self.settings.seed_ratio_limit;
@@ -952,7 +964,11 @@ impl Service {
         }
 
         self.run_queue();
-        self.session.request_dht_stats();
+        // The answer to this is read on the next tick.
+        self.session.post_updates();
+        if self.settings.dht && self.ticks % 15 == 0 {
+            self.session.request_dht_stats();
+        }
 
         self.ticks += 1;
         if self.ticks % 60 == 0 {
@@ -1011,8 +1027,10 @@ impl Service {
         for id in ids {
             self.cancel_metadata(&id);
         }
+        // One last look at the byte counters.
+        self.session.post_updates();
+        self.session.pin_mut().wait_for_alert(300);
         self.handle_alerts();
-        self.refresh();
         self.session.pin_mut().pause_session();
         let all: Vec<String> =
             self.entries.iter().filter(|e| e.has_metadata()).map(|e| e.record.id.clone()).collect();

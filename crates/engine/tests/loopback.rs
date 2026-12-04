@@ -2,6 +2,8 @@
 //! the machine: no trackers, DHT, local discovery or port forwarding, and the files are
 //! random bytes made for the test.
 
+mod common;
+
 use std::{
     collections::HashSet,
     fs,
@@ -9,114 +11,15 @@ use std::{
     net::{TcpListener, TcpStream},
     path::{Path, PathBuf},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
-use t7_core::{
-    paths::DataDir,
-    settings::{EncryptionMode, Settings},
-};
+use common::*;
+use t7_core::settings::EncryptionMode;
 use t7_engine::{
-    create_torrent_file, parse_torrent,
-    service::{AddRequest, EntryStatus, Event, Service},
+    parse_torrent,
+    service::{EntryStatus, Event},
 };
-
-const HYBRID: u8 = 0;
-const V1: u8 = 1;
-const V2: u8 = 2;
-
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
-}
-
-fn noise(len: usize, mut state: u64) -> Vec<u8> {
-    (0..len)
-        .map(|_| {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            (state >> 24) as u8
-        })
-        .collect()
-}
-
-struct Fixture {
-    root: PathBuf,
-    big: Vec<u8>,
-    torrent: Vec<u8>,
-}
-
-impl Fixture {
-    fn new(name: &str, version: u8) -> Self {
-        let root = std::env::temp_dir().join(format!("t7-loop-{name}-{}", std::process::id()));
-        let _ = fs::remove_dir_all(&root);
-        let content = root.join("seed").join("Loopback");
-        fs::create_dir_all(&content).unwrap();
-        let big = noise(6 * 1024 * 1024 + 12345, 1 + u64::from(version));
-        fs::write(content.join("big.bin"), &big).unwrap();
-        fs::write(content.join("skip-me.bin"), noise(300 * 1024, 99)).unwrap();
-        let torrent = create_torrent_file(content.to_str().unwrap(), 256 * 1024, version).unwrap();
-        Self { root, big, torrent }
-    }
-
-    fn service(&self, who: &str, encryption: EncryptionMode) -> Service {
-        let settings = Settings {
-            download_dir: self.root.join(who).to_string_lossy().into_owned(),
-            listen_port: u32::from(free_port()),
-            dht: false,
-            local_peer_discovery: false,
-            port_forwarding: false,
-            tracker_boost: false,
-            encryption,
-            ..Settings::default()
-        }
-        .normalised();
-        let data = DataDir::at(self.root.join(format!("{who}-data")));
-        Service::start(settings, data, Some("127.0.0.1".into())).unwrap()
-    }
-
-    fn request(&self, who: &str) -> AddRequest {
-        AddRequest {
-            torrent: Some(self.torrent.clone()),
-            save_dir: self.root.join(who).to_string_lossy().into_owned(),
-            start: true,
-            ..AddRequest::default()
-        }
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.root);
-    }
-}
-
-fn wait(what: &str, services: &mut [&mut Service], mut done: impl FnMut(&mut [&mut Service]) -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(45);
-    while !done(services) {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}: {}", describe(services));
-        for s in services.iter_mut() {
-            s.tick();
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
-}
-
-fn describe(services: &[&mut Service]) -> String {
-    services
-        .iter()
-        .flat_map(|s| s.entries())
-        .map(|e| format!("{:?} {:.1}% conns {} err {:?}", e.kind(), e.progress(), e.status.connections, e.error))
-        .collect::<Vec<_>>()
-        .join(" | ")
-}
-
-fn seeding(fx: &Fixture, encryption: EncryptionMode) -> (Service, String) {
-    let mut seeder = fx.service("seed", encryption);
-    let id = seeder.add(fx.request("seed")).unwrap();
-    wait("the seeder to check its files", &mut [&mut seeder], |s| s[0].entries()[0].is_complete());
-    (seeder, id)
-}
 
 fn transfer(name: &str, version: u8, encryption: EncryptionMode) {
     let fx = Fixture::new(name, version);
@@ -137,6 +40,8 @@ fn transfer(name: &str, version: u8, encryption: EncryptionMode) {
     leecher.set_sequential(&id, true);
     leecher.set_sequential(&id, false);
 
+    // Slow enough that the peers can be looked at while data is moving.
+    leecher.set_limits(&id, 1536, 0);
     let port = seeder.listen_port();
     let mut completed = false;
     let mut encrypted_seen = false;
@@ -146,14 +51,15 @@ fn transfer(name: &str, version: u8, encryption: EncryptionMode) {
             s[0].add_peer(&id, "127.0.0.1", port);
         }
         ticks += 1;
-        encrypted_seen |= s[0].peers(&id).iter().any(|p| p.encrypted);
+        let peers = s[0].peers(&id);
+        encrypted_seen |= !peers.is_empty();
+        if encryption == EncryptionMode::Require {
+            assert!(peers.iter().all(|p| p.encrypted), "a peer connected without encryption");
+        }
         completed |= s[0].take_events().iter().any(|e| matches!(e, Event::Completed(_)));
         completed
     });
-    if encryption == EncryptionMode::Require {
-        // The transfer is short enough that a peer may have gone before it was listed.
-        assert!(encrypted_seen || leecher.peers(&id).is_empty(), "peers were not encrypted");
-    }
+    assert!(encrypted_seen, "no peer was ever listed");
 
     let entry = leecher.entry(&id).unwrap();
     assert!(entry.record.completed_utc.is_some());

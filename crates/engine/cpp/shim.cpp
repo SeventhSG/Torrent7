@@ -119,6 +119,32 @@ TorrentMeta describe(lt::add_torrent_params const& atp) {
     return m;
 }
 
+Status snapshot(lt::torrent_status const& s) {
+    Status r{};
+    r.id = rust::String(id_of(s.info_hashes));
+    r.name = text(s.name);
+    r.save_path = text(s.save_path);
+    r.state = static_cast<std::uint8_t>(s.state);
+    r.paused = bool(s.flags & lt::torrent_flags::paused);
+    r.has_metadata = s.has_metadata;
+    r.finished = s.is_finished;
+    r.seeding = s.is_seeding;
+    r.moving = s.moving_storage;
+    r.progress = s.progress;
+    r.total_wanted = s.total_wanted;
+    r.total_wanted_done = s.total_wanted_done;
+    r.session_download = s.total_payload_download;
+    r.session_upload = s.total_payload_upload;
+    r.down_rate = s.download_payload_rate;
+    r.up_rate = s.upload_payload_rate;
+    r.seeds = s.num_seeds;
+    r.peers = s.num_peers;
+    r.connections = s.num_connections;
+    r.candidates = s.list_peers;
+    if (s.errc) r.error = text(s.errc.message());
+    return r;
+}
+
 } // namespace
 
 Session::Session(lt::session_params params)
@@ -289,41 +315,8 @@ void Session::request_resume_data(rust::Str id) const {
 
 void Session::request_dht_stats() const { session_->post_dht_stats(); }
 
-rust::Vec<Status> Session::statuses() const {
-    rust::Vec<Status> out;
-    for (auto const& [id, h] : torrents_) {
-        if (!h.is_valid()) continue;
-        auto const s = h.status(lt::torrent_handle::query_name | lt::torrent_handle::query_save_path |
-                                lt::torrent_handle::query_torrent_file);
-        Status r{};
-        r.id = rust::String(id);
-        r.name = text(s.name);
-        r.save_path = text(s.save_path);
-        r.state = static_cast<std::uint8_t>(s.state);
-        r.paused = bool(s.flags & lt::torrent_flags::paused);
-        r.has_metadata = s.has_metadata;
-        r.finished = s.is_finished;
-        r.seeding = s.is_seeding;
-        r.moving = s.moving_storage;
-        if (auto const ti = s.torrent_file.lock()) {
-            r.private_torrent = ti->priv();
-            r.total_size = ti->total_size();
-        }
-        r.progress = s.progress;
-        r.total_wanted = s.total_wanted;
-        r.total_wanted_done = s.total_wanted_done;
-        r.session_download = s.total_payload_download;
-        r.session_upload = s.total_payload_upload;
-        r.down_rate = s.download_payload_rate;
-        r.up_rate = s.upload_payload_rate;
-        r.seeds = s.num_seeds;
-        r.peers = s.num_peers;
-        r.connections = s.num_connections;
-        r.candidates = s.list_peers;
-        if (s.errc) r.error = text(s.errc.message());
-        out.push_back(std::move(r));
-    }
-    return out;
+void Session::post_updates() const {
+    session_->post_torrent_updates(lt::torrent_handle::query_name | lt::torrent_handle::query_save_path);
 }
 
 TorrentMeta Session::metadata(rust::Str id) const {
@@ -439,7 +432,7 @@ rust::Vec<std::uint8_t> Session::piece_map(rust::Str id) const {
     return out;
 }
 
-rust::Vec<Alert> Session::pop_alerts() {
+rust::Vec<Alert> Session::pop_alerts(rust::Vec<Status>& updates) {
     std::vector<lt::alert*> raw;
     session_->pop_alerts(&raw);
     rust::Vec<Alert> out;
@@ -454,7 +447,9 @@ rust::Vec<Alert> Session::pop_alerts() {
         return h.is_valid() ? id_of(h.info_hashes()) : std::string();
     };
     for (lt::alert* alert : raw) {
-        if (auto const* a = lt::alert_cast<lt::save_resume_data_alert>(alert)) {
+        if (auto const* a = lt::alert_cast<lt::state_update_alert>(alert)) {
+            for (auto const& st : a->status) updates.push_back(snapshot(st));
+        } else if (auto const* a = lt::alert_cast<lt::save_resume_data_alert>(alert)) {
             emit(1, id_of(a->params.info_hashes), "");
             out.back().data = bytes(lt::write_resume_data_buf(a->params));
         } else if (auto const* a = lt::alert_cast<lt::save_resume_data_failed_alert>(alert)) {
@@ -505,13 +500,15 @@ TorrentMeta parse_torrent(rust::Slice<std::uint8_t const> data) {
 
 TorrentMeta parse_magnet(rust::Str uri) { return describe(lt::parse_magnet_uri(str(uri))); }
 
-rust::Vec<std::uint8_t> create_torrent_file(rust::Str path, int piece_length, std::uint8_t version) {
+rust::Vec<std::uint8_t> create_torrent_file(rust::Str path, int piece_length, std::uint8_t version,
+                                              bool private_torrent) {
     std::string const full = str(path);
     lt::create_flags_t flags{};
     if (version == 1) flags = lt::create_torrent::v1_only;
     if (version == 2) flags = lt::create_torrent::v2_only;
     lt::create_torrent creator(lt::list_files(full), piece_length, flags);
     auto const slash = full.find_last_of("/\\");
+    creator.set_priv(private_torrent);
     lt::set_piece_hashes(creator, slash == std::string::npos ? "." : full.substr(0, slash));
     return bytes(creator.generate_buf());
 }

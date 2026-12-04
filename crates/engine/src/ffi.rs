@@ -78,11 +78,9 @@ pub mod bridge {
         finished: bool,
         seeding: bool,
         moving: bool,
-        private_torrent: bool,
         progress: f32,
         total_wanted: i64,
         total_wanted_done: i64,
-        total_size: i64,
         /// Payload bytes since this torrent was added to this session.
         session_download: i64,
         session_upload: i64,
@@ -159,7 +157,9 @@ pub mod bridge {
         fn connect_peer(self: &Session, id: &str, ip: &str, port: u16);
         fn request_resume_data(self: &Session, id: &str);
         fn request_dht_stats(self: &Session);
-        fn statuses(self: &Session) -> Vec<Status>;
+        /// Asks for the torrents that changed since the last time. The answer arrives
+        /// with a later `pop_alerts`, into its `updates`.
+        fn post_updates(self: &Session);
         fn metadata(self: &Session, id: &str) -> Result<TorrentMeta>;
         fn torrent_file(self: &Session, id: &str) -> Result<Vec<u8>>;
         fn files(self: &Session, id: &str) -> Vec<FileRow>;
@@ -167,7 +167,7 @@ pub mod bridge {
         fn trackers(self: &Session, id: &str) -> Vec<TrackerRow>;
         /// One byte per piece, 1 when it is on disk.
         fn piece_map(self: &Session, id: &str) -> Vec<u8>;
-        fn pop_alerts(self: Pin<&mut Session>) -> Vec<Alert>;
+        fn pop_alerts(self: Pin<&mut Session>, updates: &mut Vec<Status>) -> Vec<Alert>;
         fn wait_for_alert(self: Pin<&mut Session>, millis: i32) -> bool;
         fn listen_port(self: &Session) -> u16;
         fn dht_state(self: &Session) -> Vec<u8>;
@@ -177,7 +177,8 @@ pub mod bridge {
         fn parse_torrent(data: &[u8]) -> Result<TorrentMeta>;
         fn parse_magnet(uri: &str) -> Result<TorrentMeta>;
         /// `version`: 0 hybrid, 1 v1 only, 2 v2 only.
-        fn create_torrent_file(path: &str, piece_length: i32, version: u8) -> Result<Vec<u8>>;
+        fn create_torrent_file(path: &str, piece_length: i32, version: u8, private_torrent: bool)
+            -> Result<Vec<u8>>;
         fn engine_version() -> String;
     }
 }

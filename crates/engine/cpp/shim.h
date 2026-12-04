@@ -42,14 +42,14 @@ public:
     void connect_peer(rust::Str id, rust::Str ip, std::uint16_t port) const;
     void request_resume_data(rust::Str id) const;
     void request_dht_stats() const;
-    rust::Vec<Status> statuses() const;
+    void post_updates() const;
     TorrentMeta metadata(rust::Str id) const;
     rust::Vec<std::uint8_t> torrent_file(rust::Str id) const;
     rust::Vec<FileRow> files(rust::Str id) const;
     rust::Vec<PeerRow> peers(rust::Str id) const;
     rust::Vec<TrackerRow> trackers(rust::Str id) const;
     rust::Vec<std::uint8_t> piece_map(rust::Str id) const;
-    rust::Vec<Alert> pop_alerts();
+    rust::Vec<Alert> pop_alerts(rust::Vec<Status>& updates);
     bool wait_for_alert(int millis);
     std::uint16_t listen_port() const;
     rust::Vec<std::uint8_t> dht_state() const;
@@ -65,7 +65,8 @@ private:
 std::unique_ptr<Session> new_session(Config const& config, rust::Slice<std::uint8_t const> dht_state);
 TorrentMeta parse_torrent(rust::Slice<std::uint8_t const> data);
 TorrentMeta parse_magnet(rust::Str uri);
-rust::Vec<std::uint8_t> create_torrent_file(rust::Str path, int piece_length, std::uint8_t version);
+rust::Vec<std::uint8_t> create_torrent_file(rust::Str path, int piece_length, std::uint8_t version,
+                                              bool private_torrent);
 rust::String engine_version();
 
 } // namespace t7
