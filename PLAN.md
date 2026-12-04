@@ -1,0 +1,43 @@
+# Torrent7 1.0.0, the Rust rewrite
+
+Working notes for the `rust-rewrite` branch. Delete before the release is tagged.
+
+## Decisions
+
+- Engine: libtorrent (rasterbar), static, through our own small `cxx` bridge. librqbit was
+  checked and dropped: no v2-only torrents, web seeds or protocol encryption.
+- Interface: Slint, with its built-in tray element.
+- The C# tree stays until the Rust port passes the ported checks.
+
+## Must not break for people on 0.2.0
+
+- Installer AppId, `Torrent7.exe`, install folder
+- Data folder (`%AppData%\Torrent7`, `~/.config/torrent7`, portable `Torrent7-data`)
+- `settings.json`, `session.json`, `torrents/`
+- Single-instance pipe `torrent7-<user>`
+- MonoTorrent resume data does not carry over: one recheck after updating. Say so.
+
+## Port checklist
+
+- [x] Formatting, input recognition, queue, schedule, settings, session, safety lists
+- [ ] libtorrent builds and links
+- [ ] Engine: add (file, magnet, hash, URL), remove, pause, resume, recheck, move
+- [ ] File selection and priorities, download in order, per torrent and global limits
+- [ ] Queue, seed ratio, slow mode, tracker boost (never on private torrents)
+- [ ] Encryption setting, DHT, LPD, UPnP, NAT-PMP, web seeds
+- [ ] Loopback download test
+- [ ] Speed test and "Tune to my line", update check, virus scan, VirusTotal
+- [ ] Window: table (sort, reorder, resize, choose columns), details, piece map, graph
+- [ ] Add dialog (file choice, free space), remove dialog, settings, speed test page
+- [ ] Tray: live speeds, pause or resume all, slow mode, add from clipboard, recent downloads
+- [ ] Clipboard pickup, watch folder, single instance, magnet and .torrent registration
+- [ ] Portable mode, notifications, keyboard shortcuts, UI state kept between runs
+- [ ] Motion: short, runs once, nothing animating while idle
+
+## Release gate
+
+- [ ] Idle CPU, memory and startup measured against 0.2.0 (see memory notes)
+- [ ] Dependency, secret, defaults and diff reviews
+- [ ] Slint licence attribution in the app and README
+- [ ] CI: win-x64, linux-x64, linux-arm64, installer
+- [ ] README rewritten; Ozan confirms before the tag is pushed
