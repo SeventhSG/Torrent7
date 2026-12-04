@@ -1,0 +1,27 @@
+export struct Column { id: int, title: string, width: length, right: bool, shown: bool }
+
+// tone: 0 coming in, 1 seeding, 2 resting, 3 working, 4 failed
+export struct Row {
+    id: string, name: string, size: string, progress: float, percent: string, status: string,
+    down: string, up: string, eta: string, peers: string, ratio: string, added: string,
+    tone: int, selected: bool, error: string,
+}
+
+export struct Nav { title: string, icon: string, count: int, shown: bool, danger: bool }
+export struct Fact { label: string, value: string }
+export struct FileRow { path: string, name: string, size: string, progress: float, percent: string, priority: int, include: bool }
+export struct PeerRow { address: string, client: string, down: string, up: string, has: string, notes: string }
+export struct TrackerRow { url: string, status: string, seeds: string, peers: string, message: string }
+export struct Toast { id: int, title: string, text: string, error: bool }
+export struct HistoryRow { when: string, down: string, up: string, latency: string }
+
+export struct SettingsData {
+    download-dir: string, ask-before-adding: bool, start-immediately: bool, max-active: string, watch-folder: string,
+    down-limit: string, up-limit: string, slow-down: string, slow-up: string,
+    schedule: bool, schedule-from: string, schedule-to: string,
+    port: string, forwarding: bool, dht: bool, local-peers: bool, encryption: int,
+    max-connections: string, per-torrent: string, half-open: string,
+    ratio: string,
+    tracker-boost: bool, clipboard: bool, notify: bool, tray: bool, cache: string, finished-action: int,
+    scan: bool, use-virus-total: bool, virus-total-key: string,
+}

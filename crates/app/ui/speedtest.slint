@@ -1,0 +1,117 @@
+import { Theme, Label, Dim, Caption, Btn, Meter, Icons } from "widgets.slint";
+import { HistoryRow } from "types.slint";
+import { Body } from "dialogs.slint";
+
+component Figure inherits VerticalLayout {
+    in property <string> title;
+    in property <string> value;
+    in property <string> unit;
+    in property <color> tint: Theme.text;
+    spacing: 2px;
+    Caption { text: root.title; }
+    HorizontalLayout {
+        alignment: LayoutAlignment.start;
+        spacing: 6px;
+        Label { text: root.value; font-size: 34px; font-weight: 300; color: root.tint; overflow: clip; }
+        Caption { text: root.unit; vertical-alignment: bottom; }
+    }
+}
+
+export component SpeedPage inherits Rectangle {
+    in property <string> down;
+    in property <string> up;
+    in property <string> latency;
+    in property <string> status;
+    in property <bool> running;
+    in property <float> progress;
+    in property <string> down-path;
+    in property <string> up-path;
+    in property <bool> has-result;
+    in property <string> upload-advice;
+    in property <string> peers-advice;
+    in property <[HistoryRow]> history;
+    callback start();
+    callback cancel();
+    callback apply();
+
+    VerticalLayout {
+        padding: 24px;
+        spacing: 18px;
+        alignment: LayoutAlignment.start;
+        HorizontalLayout {
+            spacing: 12px;
+            Label { text: "Speed test"; font-size: 18px; font-weight: 600; horizontal-stretch: 1; }
+            if !root.running: Btn { kind: 1; text: root.has-result ? "Test again" : "Start test"; icon: Icons.gauge; clicked => { root.start(); } }
+            if root.running: Btn { text: "Cancel"; clicked => { root.cancel(); } }
+        }
+        HorizontalLayout {
+            spacing: 48px;
+            alignment: LayoutAlignment.start;
+            Figure { title: "Download"; value: root.down; unit: "Mbps"; tint: Theme.accent; min-width: 170px; }
+            Figure { title: "Upload"; value: root.up; unit: "Mbps"; tint: Theme.up; min-width: 170px; }
+            Figure { title: "Latency"; value: root.latency; unit: "ms"; min-width: 120px; }
+        }
+        Meter { value: root.running ? root.progress : 0; }
+        Dim { text: root.status; }
+        Rectangle {
+            height: 140px;
+            background: Theme.sunken;
+            border-radius: Theme.panel;
+            clip: true;
+            if root.down-path == "": Caption { width: parent.width; height: parent.height; horizontal-alignment: center; text: "The graph fills in while the test runs. It measures against speed.cloudflare.com."; }
+            if root.down-path != "": Path {
+                commands: root.down-path;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: Theme.accent;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+            if root.up-path != "": Path {
+                commands: root.up-path;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: Theme.up;
+                stroke-width: 2px;
+                fill: transparent;
+            }
+        }
+        if root.has-result && !root.running: Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.panel;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 8px;
+                Label { text: "Tune Torrent7 to this line"; font-weight: 600; }
+                Dim { text: "Upload cap: " + root.upload-advice; }
+                Dim { text: "Peers: " + root.peers-advice; }
+                Body { text: "A full uplink delays the small replies every download depends on, so capping upload at 80% keeps downloads fast."; color: Theme.faint; font-size: 12px; }
+                HorizontalLayout {
+                    alignment: LayoutAlignment.start;
+                    Btn { text: "Apply"; clicked => { root.apply(); } }
+                }
+            }
+        }
+        if root.history.length > 0: VerticalLayout {
+            spacing: 4px;
+            Label { text: "Recent results"; font-weight: 600; }
+            HorizontalLayout {
+                spacing: 16px;
+                alignment: LayoutAlignment.start;
+                Caption { text: "When"; width: 150px; }
+                Caption { text: "Down"; width: 100px; horizontal-alignment: right; }
+                Caption { text: "Up"; width: 100px; horizontal-alignment: right; }
+                Caption { text: "Latency"; width: 80px; horizontal-alignment: right; }
+            }
+            for row in root.history: HorizontalLayout {
+                spacing: 16px;
+                alignment: LayoutAlignment.start;
+                height: 22px;
+                Dim { text: row.when; width: 150px; }
+                Dim { text: row.down; width: 100px; horizontal-alignment: right; }
+                Dim { text: row.up; width: 100px; horizontal-alignment: right; }
+                Dim { text: row.latency; width: 80px; horizontal-alignment: right; }
+            }
+        }
+    }
+}

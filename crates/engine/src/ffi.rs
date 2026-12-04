@@ -177,8 +177,8 @@ pub mod bridge {
         fn parse_torrent(data: &[u8]) -> Result<TorrentMeta>;
         fn parse_magnet(uri: &str) -> Result<TorrentMeta>;
         /// `version`: 0 hybrid, 1 v1 only, 2 v2 only.
-        fn create_torrent_file(path: &str, piece_length: i32, version: u8, private_torrent: bool)
-            -> Result<Vec<u8>>;
+        fn create_torrent_file(path: &str, piece_length: i32, version: u8, private_torrent: bool,
+            trackers: &Vec<String>) -> Result<Vec<u8>>;
         fn engine_version() -> String;
     }
 }

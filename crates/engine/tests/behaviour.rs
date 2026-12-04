@@ -111,7 +111,7 @@ fn second_torrent(fx: &Fixture) -> Vec<u8> {
     let content = fx.root.join("seed2/Other");
     fs::create_dir_all(&content).unwrap();
     fs::write(content.join("other.bin"), noise(1024 * 1024, 5)).unwrap();
-    create_torrent_file(content.to_str().unwrap(), 256 * 1024, V1, false).unwrap()
+    create_torrent_file(content.to_str().unwrap(), 256 * 1024, V1, false, &Vec::new()).unwrap()
 }
 
 #[test]
@@ -162,7 +162,7 @@ fn skipped_files_in_subfolders_stay_skipped() {
     fs::create_dir_all(content.join("extras")).unwrap();
     fs::write(content.join("main.bin"), noise(300 * 1024, 3)).unwrap();
     fs::write(content.join("extras").join("bonus.bin"), noise(300 * 1024, 4)).unwrap();
-    let torrent = create_torrent_file(content.to_str().unwrap(), 256 * 1024, V1, false).unwrap();
+    let torrent = create_torrent_file(content.to_str().unwrap(), 256 * 1024, V1, false, &Vec::new()).unwrap();
 
     let key = format!("extras{}bonus.bin", std::path::MAIN_SEPARATOR);
     let mut service = fx.service("leech", EncryptionMode::Prefer);
@@ -190,7 +190,7 @@ fn private_torrents_never_get_extra_trackers() {
     let fx = Fixture::new("private", V1);
     let content = fx.root.join("seed/Loopback");
     let path = content.to_str().unwrap();
-    let private = create_torrent_file(path, 256 * 1024, V1, true).unwrap();
+    let private = create_torrent_file(path, 256 * 1024, V1, true, &Vec::new()).unwrap();
     // No tracker is reachable on loopback, so adding the list costs nothing.
     let mut service = fx.service_with("leech", |s| {
         s.tracker_boost = true;

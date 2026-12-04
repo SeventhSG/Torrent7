@@ -52,7 +52,7 @@ impl Fixture {
         let big = noise(6 * 1024 * 1024 + 12345, 1 + u64::from(version));
         fs::write(content.join("big.bin"), &big).unwrap();
         fs::write(content.join("skip-me.bin"), noise(300 * 1024, 99)).unwrap();
-        let torrent = create_torrent_file(content.to_str().unwrap(), 256 * 1024, version, false).unwrap();
+        let torrent = create_torrent_file(content.to_str().unwrap(), 256 * 1024, version, false, &Vec::new()).unwrap();
         Self { root, big, torrent }
     }
 

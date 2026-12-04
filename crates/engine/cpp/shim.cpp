@@ -501,7 +501,7 @@ TorrentMeta parse_torrent(rust::Slice<std::uint8_t const> data) {
 TorrentMeta parse_magnet(rust::Str uri) { return describe(lt::parse_magnet_uri(str(uri))); }
 
 rust::Vec<std::uint8_t> create_torrent_file(rust::Str path, int piece_length, std::uint8_t version,
-                                              bool private_torrent) {
+                                              bool private_torrent, rust::Vec<rust::String> const& trackers) {
     std::string const full = str(path);
     lt::create_flags_t flags{};
     if (version == 1) flags = lt::create_torrent::v1_only;
@@ -509,6 +509,8 @@ rust::Vec<std::uint8_t> create_torrent_file(rust::Str path, int piece_length, st
     lt::create_torrent creator(lt::list_files(full), piece_length, flags);
     auto const slash = full.find_last_of("/\\");
     creator.set_priv(private_torrent);
+    int tier = 0;
+    for (auto const& url : trackers) creator.add_tracker(std::string(url), tier++);
     lt::set_piece_hashes(creator, slash == std::string::npos ? "." : full.substr(0, slash));
     return bytes(creator.generate_buf());
 }

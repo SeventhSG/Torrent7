@@ -66,7 +66,7 @@ std::unique_ptr<Session> new_session(Config const& config, rust::Slice<std::uint
 TorrentMeta parse_torrent(rust::Slice<std::uint8_t const> data);
 TorrentMeta parse_magnet(rust::Str uri);
 rust::Vec<std::uint8_t> create_torrent_file(rust::Str path, int piece_length, std::uint8_t version,
-                                              bool private_torrent);
+                                              bool private_torrent, rust::Vec<rust::String> const& trackers);
 rust::String engine_version();
 
 } // namespace t7

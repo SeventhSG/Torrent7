@@ -1,0 +1,46 @@
+// The tray icon and everything that can be done from it without opening the window.
+export component Tray inherits SystemTrayIcon {
+    in property <image> badge;
+    in property <string> status: "Torrent7";
+    in property <string> speeds: "Nothing moving";
+    in property <bool> slow;
+    in property <[string]> recent;
+    in property <bool> has-torrents;
+    callback show-window();
+    callback pause-all();
+    callback resume-all();
+    callback set-slow(bool);
+    callback add-clipboard();
+    callback add-file();
+    callback open-recent(int);
+    callback open-downloads();
+    callback open-settings();
+    callback quit();
+
+    icon: root.badge;
+    tooltip: root.status;
+    title: "Torrent7";
+    clicked => { root.show-window(); }
+
+    Menu {
+        MenuItem { title: root.speeds; enabled: false; }
+        MenuSeparator { }
+        MenuItem { title: "Show Torrent7"; activated => { root.show-window(); } }
+        MenuItem { title: "Add from clipboard"; activated => { root.add-clipboard(); } }
+        MenuItem { title: "Add torrent file..."; activated => { root.add-file(); } }
+        MenuSeparator { }
+        MenuItem { title: "Pause all"; enabled: root.has-torrents; activated => { root.pause-all(); } }
+        MenuItem { title: "Resume all"; enabled: root.has-torrents; activated => { root.resume-all(); } }
+        MenuItem { title: "Slow mode"; checkable: true; checked: root.slow; activated => { root.set-slow(!root.slow); } }
+        MenuSeparator { }
+        Menu {
+            title: "Recently finished";
+            enabled: root.recent.length > 0;
+            for name[i] in root.recent: MenuItem { title: name; activated => { root.open-recent(i); } }
+        }
+        MenuItem { title: "Open downloads folder"; activated => { root.open-downloads(); } }
+        MenuItem { title: "Settings"; activated => { root.open-settings(); } }
+        MenuSeparator { }
+        MenuItem { title: "Quit"; activated => { root.quit(); } }
+    }
+}

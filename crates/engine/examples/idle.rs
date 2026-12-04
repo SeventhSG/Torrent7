@@ -28,7 +28,7 @@ fn main() {
         let dir = root.join(format!("dl/t{i}"));
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("file.bin"), vec![i as u8; 128 * 1024 + i]).unwrap();
-        let torrent = create_torrent_file(dir.to_str().unwrap(), 32 * 1024, 1, false).unwrap();
+        let torrent = create_torrent_file(dir.to_str().unwrap(), 32 * 1024, 1, false, &Vec::new()).unwrap();
         service
             .add(AddRequest {
                 torrent: Some(torrent),

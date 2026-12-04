@@ -1,0 +1,650 @@
+import { Theme, Label, Dim, Caption, Line, Icon, Icons, Btn, Toggle, Field } from "widgets.slint";
+import { Column, Row, Nav, Fact, FileRow, PeerRow, TrackerRow, Toast, HistoryRow, SettingsData } from "types.slint";
+import { TorrentTable } from "table.slint";
+import { Details } from "details.slint";
+import { LinkDialog, AddDialog, RemoveSheet, CreateDialog, CountdownSheet, Heading, Body } from "dialogs.slint";
+import { SettingsPage } from "settings.slint";
+import { SpeedPage } from "speedtest.slint";
+export { Theme, Icons, Column, Row, Nav, Fact, FileRow, PeerRow, TrackerRow, Toast, HistoryRow, SettingsData }
+export { Tray } from "tray.slint";
+
+component NavItem inherits Rectangle {
+    in property <Nav> item;
+    in property <bool> current;
+    callback clicked();
+    height: self.item.shown ? 30px : 0px;
+    visible: self.item.shown;
+    border-radius: Theme.control;
+    background: self.current ? Theme.selection : area.has-hover ? Theme.surface-hi : transparent;
+    accessible-role: tab;
+    accessible-label: self.item.title;
+    accessible-action-default => { self.clicked(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Icon { commands: root.item.icon; tint: root.item.danger ? Theme.danger : root.current ? Theme.accent : Theme.dim; }
+        }
+        Label { text: root.item.title; horizontal-stretch: 1; color: root.current ? Theme.text : Theme.dim; }
+        if root.item.count >= 0: Caption { text: root.item.count; }
+    }
+    area := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Toolbar inherits HorizontalLayout {
+    in property <int> selection-count;
+    in property <bool> wide;
+    in property <int> find-tick;
+    in-out property <string> search;
+    callback action(string);
+    callback add-menu();
+    callback more-menu();
+    callback search-edited(string);
+    changed find-tick => { box.focus(); }
+    height: 48px;
+    padding: 9px;
+    padding-left: 12px;
+    padding-right: 12px;
+    spacing: 4px;
+    Btn { kind: 1; text: "Add"; icon: Icons.plus; clicked => { root.add-menu(); } }
+    Rectangle { width: 10px; }
+    Btn { kind: 2; text: root.wide ? "Resume" : ""; icon: Icons.play; hint: "Resume"; enabled: root.selection-count > 0; clicked => { root.action("resume"); } }
+    Btn { kind: 2; text: root.wide ? "Pause" : ""; icon: Icons.pause; hint: "Pause"; enabled: root.selection-count > 0; clicked => { root.action("pause"); } }
+    Btn { kind: 2; text: root.wide ? "Remove" : ""; icon: Icons.trash; hint: "Remove"; enabled: root.selection-count > 0; clicked => { root.action("remove"); } }
+    Btn { kind: 2; icon: Icons.folder-open; hint: "Open folder"; enabled: root.selection-count > 0; clicked => { root.action("open-folder"); } }
+    Btn { kind: 2; icon: Icons.dots; hint: "More"; clicked => { root.more-menu(); } }
+    Rectangle { horizontal-stretch: 1; }
+    box := Field {
+        width: 240px;
+        icon: Icons.search;
+        placeholder: "Search transfers   Ctrl+F";
+        label: "Search transfers";
+        text <=> root.search;
+        edited(t) => { root.search-edited(t); }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "Torrent7";
+    icon: @image-url("../assets/Torrent7-256.png");
+    preferred-width: 1240px;
+    preferred-height: 780px;
+    min-width: 980px;
+    min-height: 600px;
+    background: Theme.bg;
+    default-font-size: 13px;
+
+    // ---- navigation and top bar
+    in-out property <int> page;
+    in property <[Nav]> filters;
+    in property <int> filter;
+    in-out property <string> search;
+    in property <string> list-title;
+    in property <string> shown-text;
+    in property <string> selection-text;
+    in property <int> selection-count;
+    in property <int> total-count;
+    in property <int> find-tick;
+    callback pick-filter(int);
+    callback open-page(int);
+    callback search-edited(string);
+
+    // ---- sidebar figures
+    in property <string> down-rate: "0 B/s";
+    in property <string> up-rate: "0 B/s";
+    in property <string> graph-down;
+    in property <string> graph-up;
+    in property <string> limit-text;
+    in-out property <bool> slow-mode;
+    in property <string> slow-text;
+    callback set-slow(bool);
+
+    // ---- table
+    in property <[Column]> columns;
+    in property <[Row]> rows;
+    in property <length> others-width;
+    in property <int> sort-column: -1;
+    in property <bool> sort-descending;
+    in property <int> reveal-tick;
+    in property <int> reveal-index;
+    callback sort(int);
+    callback resize-column(int, length);
+    callback move-column(int, int);
+    callback toggle-column(int);
+    callback row-pressed(string, bool, bool);
+    callback row-open(string);
+    callback action(string);
+    callback key-command(string);
+
+    // ---- details
+    in property <bool> show-details;
+    in-out property <int> details-tab;
+    in property <string> details-name;
+    in property <[Fact]> facts;
+    in property <[float]> pieces;
+    in property <string> piece-summary;
+    in property <[FileRow]> files;
+    in property <[PeerRow]> peers;
+    in property <[TrackerRow]> trackers;
+    in-out property <bool> details-sequential;
+    in-out property <string> details-down-limit;
+    in-out property <string> details-up-limit;
+    in-out property <length> details-height: 290px;
+    callback details-tab-changed(int);
+    callback set-limits();
+    callback set-sequential(bool);
+    callback copy-hash();
+    callback include-file(string, bool);
+    callback file-priority(string, int);
+    callback include-all(bool);
+    callback open-file(string);
+
+    // ---- dialogs: 0 none, 1 link, 2 add, 3 remove, 4 create, 5 countdown
+    in-out property <int> dialog;
+    callback dialog-dismissed();
+    in-out property <string> link-text;
+    callback link-accept();
+    in property <string> add-name;
+    in property <[FileRow]> add-files;
+    in property <string> add-summary;
+    in property <string> add-space;
+    in property <bool> add-space-short;
+    in property <bool> add-private;
+    in property <bool> add-fetching;
+    in property <string> add-fetch-error;
+    in property <string> add-risk;
+    in property <bool> add-risk-severe;
+    in property <bool> add-can;
+    in-out property <string> add-save-dir;
+    in-out property <bool> add-start;
+    in-out property <bool> add-sequential;
+    callback add-browse();
+    callback add-folder-edited();
+    callback add-include(string, bool);
+    callback add-include-all(bool);
+    callback add-confirm();
+    callback add-without-waiting();
+    in property <string> remove-what;
+    in property <bool> remove-can-delete;
+    in-out property <bool> remove-delete-files;
+    callback remove-confirm();
+    in property <string> create-source;
+    in-out property <string> create-trackers;
+    in-out property <bool> create-private;
+    in-out property <bool> create-seed: true;
+    in property <bool> create-busy;
+    callback create-pick-file();
+    callback create-pick-folder();
+    callback create-confirm();
+    in property <string> countdown-title;
+    in property <int> countdown-seconds;
+    callback countdown-now();
+
+    // ---- banners, status bar, toasts
+    in property <string> clipboard-offer;
+    callback clipboard-accept();
+    callback clipboard-dismiss();
+    in property <string> dht-text;
+    in property <string> port-text;
+    in property <string> peers-text;
+    in property <string> totals-text;
+    in property <string> free-text;
+    in property <string> update-text;
+    callback open-update();
+    in property <[Toast]> toasts;
+    callback toast-close(int);
+    in property <bool> adding;
+    in property <bool> drop-hover;
+    in property <string> curtain;
+
+    // ---- settings page
+    in-out property <SettingsData> settings;
+    in-out property <bool> settings-dirty;
+    in property <bool> registered;
+    callback settings-save();
+    callback settings-discard();
+    callback pick-download-dir();
+    callback pick-watch-folder();
+    callback clear-watch-folder();
+    callback random-port();
+    callback register(bool);
+    callback open-data-folder();
+
+    // ---- speed test page
+    in property <string> st-down: "0";
+    in property <string> st-up: "0";
+    in property <string> st-latency: "0";
+    in property <string> st-status;
+    in property <bool> st-running;
+    in property <float> st-progress;
+    in property <string> st-down-path;
+    in property <string> st-up-path;
+    in property <bool> st-has-result;
+    in property <string> st-upload-advice;
+    in property <string> st-peers-advice;
+    in property <[HistoryRow]> st-history;
+    callback st-start();
+    callback st-cancel();
+    callback st-apply();
+
+    public function focus-keys() { keys.focus(); }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        // Shortcuts reach here only when no text field wants the key.
+        key-pressed(e) => {
+            if (e.text == Key.Escape) {
+                if (root.dialog != 0) { root.dialog-dismissed(); } else { root.key-command("escape"); }
+                return accept;
+            }
+            if (root.dialog != 0) { return reject; }
+            if (e.modifiers.control) {
+                if (e.text == "o") { root.key-command("open"); return accept; }
+                if (e.text == "l" || e.text == "n") { root.key-command("link"); return accept; }
+                if (e.text == "v") { root.key-command("paste"); return accept; }
+                if (e.text == "f") { root.key-command("find"); return accept; }
+                if (e.text == "a") { root.key-command("select-all"); return accept; }
+                if (e.text == Key.Return) { root.action("open-folder"); return accept; }
+            }
+            if (root.page != 0) { return reject; }
+            if (e.text == Key.Delete) { root.action("remove"); return accept; }
+            if (e.text == " ") { root.action("toggle-pause"); return accept; }
+            if (e.text == Key.UpArrow) { root.key-command(e.modifiers.shift ? "extend-up" : "up"); return accept; }
+            if (e.text == Key.DownArrow) { root.key-command(e.modifiers.shift ? "extend-down" : "down"); return accept; }
+            reject
+        }
+
+        VerticalLayout {
+            HorizontalLayout {
+                // ---------------- sidebar
+                Rectangle {
+                    width: 232px;
+                    background: Theme.sidebar;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 2px;
+                        VerticalLayout {
+                            padding: 6px;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Caption { text: "Download"; }
+                                    Label { text: root.down-rate; font-size: 16px; font-weight: 600; color: Theme.accent; }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Caption { text: "Upload"; }
+                                    Label { text: root.up-rate; font-size: 16px; font-weight: 600; color: Theme.up; }
+                                }
+                            }
+                            Rectangle {
+                                height: 40px;
+                                clip: true;
+                                if root.graph-down != "": Path { commands: root.graph-down; viewbox-width: 100; viewbox-height: 100; stroke: Theme.accent; stroke-width: 1.5px; fill: transparent; }
+                                if root.graph-up != "": Path { commands: root.graph-up; viewbox-width: 100; viewbox-height: 100; stroke: Theme.up; stroke-width: 1px; fill: transparent; }
+                                Line { y: parent.height - 1px; }
+                            }
+                            Caption { text: root.limit-text; }
+                        }
+                        HorizontalLayout {
+                            padding: 6px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                Label { text: "Slow mode"; }
+                                Body { text: root.slow-text; color: Theme.faint; font-size: 12px; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Toggle { checked <=> root.slow-mode; label: "Slow mode"; toggled(on) => { root.set-slow(on); } }
+                            }
+                        }
+                        Rectangle { height: 8px; }
+                        for item[i] in root.filters: NavItem {
+                            item: item;
+                            current: root.page == 0 && root.filter == i;
+                            clicked => { root.pick-filter(i); root.focus-keys(); }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        NavItem {
+                            item: { title: "Speed test", icon: Icons.gauge, count: -1, shown: true };
+                            current: root.page == 1;
+                            clicked => { root.open-page(1); root.focus-keys(); }
+                        }
+                        NavItem {
+                            item: { title: "Settings", icon: Icons.settings, count: -1, shown: true };
+                            current: root.page == 2;
+                            clicked => { root.open-page(2); root.focus-keys(); }
+                        }
+                    }
+                    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+                }
+
+                // ---------------- content
+                Rectangle {
+                    horizontal-stretch: 1;
+                    clip: true;
+                    if root.page == 0: Rectangle {
+                        VerticalLayout {
+                            Toolbar {
+                                selection-count: root.selection-count;
+                                wide: root.width > 1100px;
+                                find-tick: root.find-tick;
+                                search <=> root.search;
+                                action(a) => { root.action(a); }
+                                add-menu => { add-menu.show({ x: 12px, y: 42px }); }
+                                more-menu => { more-menu.show({ x: 300px, y: 42px }); }
+                                search-edited(t) => { root.search-edited(t); }
+                            }
+                            Line { }
+                            HorizontalLayout {
+                                height: 38px;
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                spacing: 10px;
+                                Label { text: root.list-title; font-size: 15px; font-weight: 600; }
+                                Caption { text: root.shown-text; horizontal-stretch: 1; }
+                                Caption { text: root.selection-text; }
+                            }
+                            if root.clipboard-offer != "": Rectangle {
+                                height: 40px;
+                                background: Theme.accent-soft;
+                                HorizontalLayout {
+                                    padding: 5px;
+                                    padding-left: 14px;
+                                    spacing: 8px;
+                                    VerticalLayout { alignment: center; Icon { commands: Icons.magnet; tint: Theme.accent; } }
+                                    Label { text: root.clipboard-offer; horizontal-stretch: 1; }
+                                    Btn { kind: 1; text: "Add it"; clicked => { root.clipboard-accept(); } }
+                                    Btn { kind: 2; text: "Dismiss"; clicked => { root.clipboard-dismiss(); } }
+                                }
+                            }
+                            Rectangle {
+                                vertical-stretch: 1;
+                                min-height: 100px;
+                                TorrentTable {
+                                    visible: root.total-count > 0;
+                                    columns: root.columns;
+                                    rows: root.rows;
+                                    others-width: root.others-width;
+                                    sort-column: root.sort-column;
+                                    sort-descending: root.sort-descending;
+                                    single: root.selection-count == 1;
+                                    reveal-tick: root.reveal-tick;
+                                    reveal-index: root.reveal-index;
+                                    sort(c) => { root.sort(c); }
+                                    resize(c, w) => { root.resize-column(c, w); }
+                                    move-column(c, d) => { root.move-column(c, d); }
+                                    toggle-column(c) => { root.toggle-column(c); }
+                                    pressed(id, ctrl, shift) => { root.focus-keys(); root.row-pressed(id, ctrl, shift); }
+                                    open(id) => { root.row-open(id); }
+                                    action(a) => { root.action(a); }
+                                }
+                                if root.total-count == 0: VerticalLayout {
+                                    alignment: center;
+                                    spacing: 14px;
+                                    padding-bottom: 40px;
+                                    HorizontalLayout { alignment: center; Icon { commands: Icons.download; size: 40px; tint: Theme.accent; } }
+                                    Heading { text: "Add your first torrent"; horizontal-alignment: center; }
+                                    Dim { text: "Drop a .torrent file on this window, paste a magnet link, or pick one below."; horizontal-alignment: center; }
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        spacing: 8px;
+                                        Btn { kind: 1; text: "Open torrent file"; icon: Icons.file; clicked => { root.key-command("open"); } }
+                                        Btn { text: "Add magnet link"; icon: Icons.magnet; clicked => { root.key-command("link"); } }
+                                    }
+                                    Caption { text: "Ctrl+O open file    Ctrl+L add link    Ctrl+V paste"; horizontal-alignment: center; }
+                                    Caption { text: "Finished downloads are scanned for viruses before you open them."; horizontal-alignment: center; }
+                                }
+                                if root.total-count > 0 && root.rows.length == 0: VerticalLayout {
+                                    alignment: center;
+                                    spacing: 6px;
+                                    Heading { text: "Nothing here"; horizontal-alignment: center; }
+                                    Caption { text: "No transfers match this view."; horizontal-alignment: center; }
+                                }
+                            }
+                            if root.show-details: Rectangle {
+                                height: 5px;
+                                background: Theme.bg;
+                                splitter := TouchArea {
+                                    mouse-cursor: ns-resize;
+                                    moved => {
+                                        if (self.pressed) {
+                                            root.details-height = clamp(root.details-height - (self.mouse-y - self.pressed-y), 160px, root.height - 260px);
+                                        }
+                                    }
+                                }
+                            }
+                            if root.show-details: Details {
+                                height: min(root.details-height, root.height - 260px);
+                                tab <=> root.details-tab;
+                                name: root.details-name;
+                                facts: root.facts;
+                                pieces: root.pieces;
+                                piece-summary: root.piece-summary;
+                                files: root.files;
+                                peers: root.peers;
+                                trackers: root.trackers;
+                                sequential <=> root.details-sequential;
+                                down-limit <=> root.details-down-limit;
+                                up-limit <=> root.details-up-limit;
+                                tab-changed(i) => { root.details-tab-changed(i); }
+                                close => { root.key-command("escape"); }
+                                set-limits => { root.set-limits(); }
+                                set-sequential(on) => { root.set-sequential(on); }
+                                open-folder => { root.action("open-folder"); }
+                                copy-hash => { root.copy-hash(); }
+                                include-file(p, on) => { root.include-file(p, on); }
+                                priority(p, i) => { root.file-priority(p, i); }
+                                include-all(on) => { root.include-all(on); }
+                                open-file(p) => { root.open-file(p); }
+                            }
+                        }
+                        add-menu := ContextMenuArea {
+                            width: 0px;
+                            height: 0px;
+                            x: 0px;
+                            y: 0px;
+                            Menu {
+                                MenuItem { title: "Torrent file...   Ctrl+O"; activated => { root.key-command("open"); } }
+                                MenuItem { title: "Magnet link or web link...   Ctrl+L"; activated => { root.key-command("link"); } }
+                                MenuItem { title: "Paste from clipboard   Ctrl+V"; activated => { root.key-command("paste"); } }
+                                MenuSeparator { }
+                                MenuItem { title: "Create a torrent..."; activated => { root.key-command("create"); } }
+                            }
+                        }
+                        more-menu := ContextMenuArea {
+                            width: 0px;
+                            height: 0px;
+                            x: 0px;
+                            y: 0px;
+                            Menu {
+                                MenuItem { title: "Start now, skip the queue"; enabled: root.selection-count > 0; activated => { root.action("force"); } }
+                                MenuItem { title: "Download in order"; enabled: root.selection-count == 1; activated => { root.action("sequential"); } }
+                                MenuSeparator { }
+                                MenuItem { title: "Move files to..."; enabled: root.selection-count == 1; activated => { root.action("move"); } }
+                                MenuItem { title: "Check files again"; enabled: root.selection-count > 0; activated => { root.action("recheck"); } }
+                                MenuItem { title: "Copy magnet link"; enabled: root.selection-count > 0; activated => { root.action("magnet"); } }
+                                MenuSeparator { }
+                                MenuItem { title: "Pause everything"; activated => { root.key-command("pause-all"); } }
+                                MenuItem { title: "Resume everything"; activated => { root.key-command("resume-all"); } }
+                            }
+                        }
+                    }
+                    if root.page == 1: SpeedPage {
+                        down: root.st-down;
+                        up: root.st-up;
+                        latency: root.st-latency;
+                        status: root.st-status;
+                        running: root.st-running;
+                        progress: root.st-progress;
+                        down-path: root.st-down-path;
+                        up-path: root.st-up-path;
+                        has-result: root.st-has-result;
+                        upload-advice: root.st-upload-advice;
+                        peers-advice: root.st-peers-advice;
+                        history: root.st-history;
+                        start => { root.st-start(); }
+                        cancel => { root.st-cancel(); }
+                        apply => { root.st-apply(); }
+                    }
+                    if root.page == 2: SettingsPage {
+                        s <=> root.settings;
+                        dirty <=> root.settings-dirty;
+                        registered: root.registered;
+                        save => { root.settings-save(); }
+                        discard => { root.settings-discard(); }
+                        pick-download-dir => { root.pick-download-dir(); }
+                        pick-watch-folder => { root.pick-watch-folder(); }
+                        clear-watch-folder => { root.clear-watch-folder(); }
+                        random-port => { root.random-port(); }
+                        register(on) => { root.register(on); }
+                        open-data-folder => { root.open-data-folder(); }
+                    }
+                }
+            }
+
+            // ---------------- status bar
+            Rectangle {
+                height: 28px;
+                background: Theme.sidebar;
+                Line { y: 0px; }
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 22px;
+                    Caption { text: root.dht-text; }
+                    Caption { text: root.port-text; }
+                    Caption { text: root.peers-text; }
+                    Caption { text: root.adding ? "Adding..." : ""; horizontal-stretch: 1; }
+                    if root.update-text != "": Rectangle {
+                        width: update-label.preferred-width;
+                        update-label := Label { text: root.update-text; color: Theme.accent; font-size: 12px; height: parent.height; }
+                        TouchArea { mouse-cursor: pointer; clicked => { root.open-update(); } }
+                    }
+                    Caption { text: root.totals-text; }
+                    Caption { text: root.free-text; }
+                }
+            }
+        }
+
+        // ---------------- overlays
+        Rectangle {
+            visible: self.opacity > 0;
+            opacity: root.drop-hover ? 1 : 0;
+            animate opacity { duration: Theme.motion ? 120ms : 0ms; }
+            x: 248px;
+            y: 16px;
+            width: root.width - 264px;
+            height: root.height - 60px;
+            background: #16171af0;
+            border-radius: Theme.panel;
+            border-width: 2px;
+            border-color: Theme.accent;
+            Heading { width: parent.width; height: parent.height; horizontal-alignment: center; text: "Drop to add"; }
+        }
+
+        if root.dialog == 1: LinkDialog {
+            text <=> root.link-text;
+            accept => { root.link-accept(); }
+            dismissed => { root.dialog-dismissed(); }
+        }
+        if root.dialog == 2: AddDialog {
+            name: root.add-name;
+            files: root.add-files;
+            summary: root.add-summary;
+            space: root.add-space;
+            space-short: root.add-space-short;
+            is-private: root.add-private;
+            fetching: root.add-fetching;
+            fetch-error: root.add-fetch-error;
+            risk: root.add-risk;
+            risk-severe: root.add-risk-severe;
+            can-add: root.add-can;
+            save-dir <=> root.add-save-dir;
+            start <=> root.add-start;
+            sequential <=> root.add-sequential;
+            browse => { root.add-browse(); }
+            folder-edited => { root.add-folder-edited(); }
+            include-file(p, on) => { root.add-include(p, on); }
+            include-all(on) => { root.add-include-all(on); }
+            add => { root.add-confirm(); }
+            add-without-waiting => { root.add-without-waiting(); }
+            dismissed => { root.dialog-dismissed(); }
+        }
+        if root.dialog == 3: RemoveSheet {
+            what: root.remove-what;
+            can-delete: root.remove-can-delete;
+            delete-files <=> root.remove-delete-files;
+            remove => { root.remove-confirm(); }
+            dismissed => { root.dialog-dismissed(); }
+        }
+        if root.dialog == 4: CreateDialog {
+            source: root.create-source;
+            trackers <=> root.create-trackers;
+            is-private <=> root.create-private;
+            seed <=> root.create-seed;
+            busy: root.create-busy;
+            pick-file => { root.create-pick-file(); }
+            pick-folder => { root.create-pick-folder(); }
+            create => { root.create-confirm(); }
+            dismissed => { root.dialog-dismissed(); }
+        }
+        if root.dialog == 5: CountdownSheet {
+            title: root.countdown-title;
+            seconds: root.countdown-seconds;
+            now => { root.countdown-now(); }
+            dismissed => { root.dialog-dismissed(); }
+        }
+
+        if root.toasts.length > 0: VerticalLayout {
+            x: root.width - 356px;
+            y: root.height - self.preferred-height - 40px;
+            width: 340px;
+            height: self.preferred-height;
+            spacing: 8px;
+            for toast in root.toasts: Rectangle {
+                property <bool> shown;
+                init => { self.shown = true; }
+                opacity: self.shown ? 1 : 0;
+                animate opacity { duration: Theme.motion ? 180ms : 0ms; easing: ease-out; }
+                height: body.preferred-height;
+                background: Theme.raised;
+                border-radius: Theme.panel;
+                border-width: 1px;
+                border-color: toast.error ? Theme.danger : Theme.line-strong;
+                accessible-role: text;
+                accessible-label: toast.title + ". " + toast.text;
+                body := HorizontalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 3px;
+                        Label { text: toast.title; font-weight: 600; }
+                        Body { text: toast.text; }
+                    }
+                    VerticalLayout {
+                        alignment: start;
+                        Btn { kind: 2; icon: Icons.x; hint: "Dismiss"; clicked => { root.toast-close(toast.id); } }
+                    }
+                }
+            }
+        }
+
+        if root.curtain != "": Rectangle {
+            background: Theme.bg;
+            TouchArea { }
+            Body {
+                x: 60px;
+                width: parent.width - 120px;
+                y: (parent.height - self.preferred-height) / 2;
+                horizontal-alignment: center;
+                text: root.curtain;
+            }
+        }
+    }
+}

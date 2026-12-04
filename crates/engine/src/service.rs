@@ -397,7 +397,8 @@ impl Service {
         self.entries.iter().find(|e| e.record.id == id)
     }
 
-    fn entry_mut(&mut self, id: &str) -> Option<&mut Entry> {
+    /// For what the app records about a torrent, such as a virus scan.
+    pub fn entry_mut(&mut self, id: &str) -> Option<&mut Entry> {
         self.entries.iter_mut().find(|e| e.record.id == id)
     }
 

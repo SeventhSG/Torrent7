@@ -1,0 +1,210 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, Label, Dim, Caption, Btn, Check, Field, Icons, Icon } from "widgets.slint";
+import { FileRow } from "types.slint";
+
+export component Heading inherits Label { font-size: 17px; font-weight: 600; }
+export component Body inherits Dim { wrap: word-wrap; overflow: clip; vertical-alignment: top; }
+
+// A dialog inside the window: nothing separate to lose behind other windows, and Esc
+// closes it. It rises into place because opening one is an occasional act.
+export component Sheet inherits Rectangle {
+    in property <length> sheet-width: 480px;
+    callback dismissed();
+    property <bool> shown;
+    init => { self.shown = true; }
+    background: #000000a0;
+    opacity: self.shown ? 1 : 0;
+    animate opacity { duration: Theme.motion ? 140ms : 0ms; easing: ease-out; }
+    TouchArea { scroll-event(e) => { accept } }
+    box := Rectangle {
+        width: min(root.sheet-width, root.width - 40px);
+        height: min(inner.preferred-height, root.height - 40px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + (root.shown || !Theme.motion ? 0px : 10px);
+        animate y { duration: Theme.motion ? 160ms : 0ms; easing: cubic-bezier(0.16, 1, 0.3, 1); }
+        background: Theme.surface;
+        border-radius: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line-strong;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000080;
+        TouchArea { }
+        inner := VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+            @children
+        }
+    }
+}
+
+export component LinkDialog inherits Sheet {
+    in-out property <string> text;
+    callback accept();
+    init => { field.focus(); }
+    Heading { text: "Add a magnet link or web link"; }
+    Body { text: "Paste a magnet link, an info hash, or a link to a .torrent file. Put several on separate lines to add them all."; }
+    field := Field { multiline: true; text <=> root.text; placeholder: "magnet:?xt=urn:btih:..."; label: "Links"; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Btn { text: "Cancel"; clicked => { root.dismissed(); } }
+        Btn { kind: 1; text: "Continue"; enabled: root.text != ""; clicked => { root.accept(); } }
+    }
+}
+
+export component AddDialog inherits Sheet {
+    sheet-width: 640px;
+    in property <string> name;
+    in property <[FileRow]> files;
+    in property <string> summary;
+    in property <string> space;
+    in property <bool> space-short;
+    in property <bool> is-private;
+    in property <bool> fetching;
+    in property <string> fetch-error;
+    in property <string> risk;
+    in property <bool> risk-severe;
+    in property <bool> can-add;
+    in-out property <string> save-dir;
+    in-out property <bool> start;
+    in-out property <bool> sequential;
+    callback browse();
+    callback folder-edited();
+    callback include-file(string, bool);
+    callback include-all(bool);
+    callback add();
+    callback add-without-waiting();
+
+    Heading { text: root.name; }
+    if root.is-private: Body { text: "Private torrent. Its tracker keeps count of what you share, and Torrent7 will not add other trackers to it."; }
+    HorizontalLayout {
+        spacing: 8px;
+        Field { text <=> root.save-dir; label: "Save in"; icon: Icons.folder; horizontal-stretch: 1; edited => { root.folder-edited(); } }
+        Btn { text: "Change..."; clicked => { root.browse(); } }
+    }
+    if root.space != "": Caption { text: root.space; color: root.space-short ? Theme.danger : Theme.faint; }
+    HorizontalLayout {
+        spacing: 8px;
+        Dim { text: root.summary; horizontal-stretch: 1; }
+        if root.files.length > 1: Btn { kind: 2; text: "Select all"; clicked => { root.include-all(true); } }
+        if root.files.length > 1: Btn { kind: 2; text: "Select none"; clicked => { root.include-all(false); } }
+    }
+    Rectangle {
+        preferred-height: 220px;
+        min-height: 80px;
+        vertical-stretch: 1;
+        background: Theme.sunken;
+        border-radius: Theme.control;
+        if root.files.length == 0: Body {
+            x: 20px;
+            width: parent.width - 40px;
+            y: (parent.height - self.preferred-height) / 2;
+            horizontal-alignment: center;
+            text: root.fetch-error != "" ? root.fetch-error
+                : root.fetching ? "Asking peers for the file list. Popular torrents answer in seconds; rare ones can take a while."
+                : "The file list arrives once the download starts.";
+        }
+        if root.files.length > 0: ListView {
+            for file in root.files: HorizontalLayout {
+                height: 28px;
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 10px;
+                Check { checked: file.include; toggled(on) => { root.include-file(file.path, on); } }
+                Label { text: file.path; horizontal-stretch: 1; color: file.include ? Theme.text : Theme.faint; }
+                Dim { text: file.size; horizontal-alignment: right; width: 78px; }
+            }
+        }
+    }
+    if root.risk != "": Rectangle {
+        background: root.risk-severe ? Theme.danger-soft : Theme.accent-soft;
+        border-radius: Theme.control;
+        HorizontalLayout {
+            padding: 10px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: LayoutAlignment.start;
+                Icon { commands: Icons.alert; tint: root.risk-severe ? Theme.danger : Theme.accent; }
+            }
+            Body { text: root.risk; color: Theme.text; horizontal-stretch: 1; }
+        }
+    }
+    HorizontalLayout {
+        alignment: LayoutAlignment.start;
+        spacing: 20px;
+        Check { text: "Start right away"; checked <=> root.start; }
+        Check { text: "Download in order"; checked <=> root.sequential; }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        if root.fetching: Btn { text: "Add without waiting"; clicked => { root.add-without-waiting(); } }
+        Rectangle { horizontal-stretch: 1; }
+        Btn { text: "Cancel"; clicked => { root.dismissed(); } }
+        Btn { kind: 1; text: "Add"; enabled: root.can-add; clicked => { root.add(); } }
+    }
+}
+
+export component RemoveSheet inherits Sheet {
+    in property <string> what;
+    in property <bool> can-delete;
+    in-out property <bool> delete-files;
+    callback remove();
+    Heading { text: "Remove " + root.what + "?"; }
+    Body { text: "It leaves the list. Files already downloaded stay where they are unless you tick below."; }
+    if root.can-delete: Check { text: "Also delete the downloaded files"; checked <=> root.delete-files; }
+    if root.delete-files: Caption { text: "They are deleted for good, not moved to the recycle bin."; color: Theme.danger; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Btn { text: "Cancel"; clicked => { root.dismissed(); } }
+        Btn { kind: root.delete-files ? 3 : 1; text: "Remove"; clicked => { root.remove(); } }
+    }
+}
+
+export component CreateDialog inherits Sheet {
+    sheet-width: 560px;
+    in property <string> source;
+    in-out property <string> trackers;
+    in-out property <bool> is-private;
+    in-out property <bool> seed;
+    in property <bool> busy;
+    callback pick-file();
+    callback pick-folder();
+    callback create();
+    Heading { text: "Create a torrent"; }
+    Body { text: "Make a .torrent from a file or folder on this computer, so others can download it from you."; }
+    HorizontalLayout {
+        spacing: 8px;
+        Dim { text: root.source != "" ? root.source : "Nothing chosen yet"; horizontal-stretch: 1; }
+        Btn { text: "File..."; clicked => { root.pick-file(); } }
+        Btn { text: "Folder..."; clicked => { root.pick-folder(); } }
+    }
+    Caption { text: "Trackers, one per line. Leave empty to share through DHT only."; }
+    Field { multiline: true; text <=> root.trackers; placeholder: "udp://tracker.example.org:6969/announce"; label: "Trackers"; }
+    HorizontalLayout {
+        alignment: start;
+        spacing: 20px;
+        Check { text: "Private"; checked <=> root.is-private; }
+        Check { text: "Start seeding it"; checked <=> root.seed; }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Btn { text: "Cancel"; clicked => { root.dismissed(); } }
+        Btn { kind: 1; text: root.busy ? "Hashing..." : "Save .torrent..."; enabled: root.source != "" && !root.busy; clicked => { root.create(); } }
+    }
+}
+
+export component CountdownSheet inherits Sheet {
+    in property <string> title;
+    in property <int> seconds;
+    callback now();
+    Heading { text: "All downloads are finished"; }
+    Body { text: root.title + " in " + root.seconds + " seconds."; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        Btn { text: "Cancel"; kind: 1; clicked => { root.dismissed(); } }
+        Btn { text: "Do it now"; clicked => { root.now(); } }
+    }
+}

@@ -26,7 +26,7 @@ Working notes for the `rust-rewrite` branch. Delete before the release is tagged
 - [x] Queue, seed ratio, slow mode, tracker boost (never on private torrents)
 - [x] Encryption setting, DHT, LPD, UPnP, NAT-PMP, web seeds
 - [x] Loopback download tests (v1, hybrid, v2, encrypted, web seed, upgrade)
-- [ ] Speed test and "Tune to my line", update check, virus scan, VirusTotal
+- [x] Speed test, update check, virus scan, VirusTotal (logic; the real internet calls are untried)
 - [ ] Window: table (sort, reorder, resize, choose columns), details, piece map, graph
 - [ ] Add dialog (file choice, free space), remove dialog, settings, speed test page
 - [ ] Tray: live speeds, pause or resume all, slow mode, add from clipboard, recent downloads

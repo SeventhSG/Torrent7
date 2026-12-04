@@ -1,0 +1,182 @@
+import { ListView } from "std-widgets.slint";
+import { Theme, Label, Dim, Caption, Icon, Icons, Meter } from "widgets.slint";
+import { Column, Row } from "types.slint";
+
+component Cell inherits Rectangle {
+    in property <Column> spec;
+    in property <Row> data;
+    clip: true;
+    property <color> state-tint: root.data.tone == 0 ? Theme.accent : root.data.tone == 1 ? Theme.up
+        : root.data.tone == 4 ? Theme.danger : Theme.faint;
+
+    if root.spec.id == 0: HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                size: 15px;
+                tint: root.state-tint;
+                commands: root.data.tone == 0 ? Icons.circle-down : root.data.tone == 1 ? Icons.circle-up
+                    : root.data.tone == 4 ? Icons.alert : root.data.tone == 3 ? Icons.refresh
+                    : root.data.progress >= 1 ? Icons.circle-check : Icons.circle-pause;
+            }
+        }
+        Label { text: root.data.name; horizontal-stretch: 1; }
+    }
+    if root.spec.id == 2: HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Meter { value: root.data.progress; tint: root.data.tone == 1 ? Theme.up : root.state-tint; }
+        }
+        Dim { text: root.data.percent; width: 38px; horizontal-alignment: right; font-size: 12px; }
+    }
+    if root.spec.id != 0 && root.spec.id != 2: Label {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        horizontal-alignment: root.spec.right ? right : left;
+        color: root.spec.id == 3 ? (root.data.tone == 4 ? Theme.danger : Theme.dim)
+            : root.spec.id == 4 ? Theme.accent : root.spec.id == 5 ? Theme.up
+            : root.spec.id == 9 ? Theme.faint : Theme.dim;
+        text: root.spec.id == 1 ? root.data.size : root.spec.id == 3 ? root.data.status : root.spec.id == 4 ? root.data.down
+            : root.spec.id == 5 ? root.data.up : root.spec.id == 6 ? root.data.eta : root.spec.id == 7 ? root.data.peers
+            : root.spec.id == 8 ? root.data.ratio : root.data.added;
+    }
+}
+
+export component TorrentTable inherits Rectangle {
+    in property <[Column]> columns;
+    in property <[Row]> rows;
+    in property <int> sort-column: -1;
+    in property <bool> sort-descending;
+    /// Width the Name column takes: whatever the others leave.
+    in property <length> others-width;
+    callback sort(int);
+    callback resize(int, length);
+    callback move-column(int, int);
+    callback toggle-column(int);
+    callback pressed(string, bool, bool);
+    callback open(string);
+    callback context(string);
+    callback action(string);
+    in property <bool> single;
+
+    property <length> name-width: max(180px, self.width - self.others-width);
+    property <length> total-width: self.name-width + self.others-width;
+    property <length> scroll-x: list.content-x;
+    /// Bumping the tick scrolls the row at `reveal-index` into view.
+    in property <int> reveal-tick;
+    in property <int> reveal-index;
+    changed reveal-tick => {
+        if (self.reveal-index * 34px + list.content-y < 0px) { list.content-y = -self.reveal-index * 34px; }
+        else if ((self.reveal-index + 1) * 34px + list.content-y > list.visible-height) {
+            list.content-y = list.visible-height - (self.reveal-index + 1) * 34px;
+        }
+    }
+
+    clip: true;
+    VerticalLayout {
+        header := Rectangle {
+            height: 30px;
+            background: Theme.bg;
+            HorizontalLayout {
+                x: root.scroll-x;
+                width: root.total-width;
+                alignment: start;
+                for column[i] in root.columns: Rectangle {
+                    width: column.id == 0 ? root.name-width : column.width;
+                    background: head.has-hover ? Theme.surface : transparent;
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        alignment: column.right ? end : start;
+                        spacing: 4px;
+                        Caption { text: column.title; font-weight: 600; }
+                        if root.sort-column == column.id: VerticalLayout {
+                            alignment: center;
+                            Icon { size: 10px; commands: root.sort-descending ? Icons.down : Icons.up; tint: Theme.accent; }
+                        }
+                    }
+                    ContextMenuArea {
+                        Menu {
+                            MenuItem { title: "Move left"; enabled: i > 0; activated => { root.move-column(column.id, -1); } }
+                            MenuItem { title: "Move right"; activated => { root.move-column(column.id, 1); } }
+                            MenuSeparator { }
+                            MenuItem { title: "Size"; checkable: true; checked: true; activated => { root.toggle-column(1); } }
+                            MenuItem { title: "Progress"; activated => { root.toggle-column(2); } }
+                            MenuItem { title: "Status"; activated => { root.toggle-column(3); } }
+                            MenuItem { title: "Down"; activated => { root.toggle-column(4); } }
+                            MenuItem { title: "Up"; activated => { root.toggle-column(5); } }
+                            MenuItem { title: "Time left"; activated => { root.toggle-column(6); } }
+                            MenuItem { title: "Peers"; activated => { root.toggle-column(7); } }
+                            MenuItem { title: "Ratio"; activated => { root.toggle-column(8); } }
+                            MenuItem { title: "Added"; activated => { root.toggle-column(9); } }
+                        }
+                        head := TouchArea { clicked => { root.sort(column.id); } }
+                    }
+                    if column.id != 0: TouchArea {
+                        // The left edge drags the width: Name soaks up the difference.
+                        x: -3px;
+                        width: 7px;
+                        mouse-cursor: ew-resize;
+                        moved => {
+                            if (self.pressed) { root.resize(column.id, column.width - (self.mouse-x - self.pressed-x)); }
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        list := ListView {
+            content-width: max(self.visible-width, root.total-width);
+            for row[index] in root.rows: Rectangle {
+                height: 34px;
+                width: root.total-width;
+                background: row.selected ? Theme.selection : touch.has-hover ? Theme.surface : transparent;
+                accessible-role: list-item;
+                accessible-label: row.name + ", " + row.status + ", " + row.percent;
+                HorizontalLayout {
+                    alignment: start;
+                    for column in root.columns: Cell {
+                        width: column.id == 0 ? root.name-width : column.width;
+                        spec: column;
+                        data: row;
+                    }
+                }
+                ContextMenuArea {
+                    Menu {
+                        MenuItem { title: "Resume"; activated => { root.action("resume"); } }
+                        MenuItem { title: "Pause"; activated => { root.action("pause"); } }
+                        MenuItem { title: "Start now, skip the queue"; activated => { root.action("force"); } }
+                        MenuItem { title: "Download in order"; enabled: root.single; activated => { root.action("sequential"); } }
+                        MenuSeparator { }
+                        MenuItem { title: "Open folder"; activated => { root.action("open-folder"); } }
+                        MenuItem { title: "Move files to..."; enabled: root.single; activated => { root.action("move"); } }
+                        MenuItem { title: "Check files again"; activated => { root.action("recheck"); } }
+                        MenuItem { title: "Copy magnet link"; activated => { root.action("magnet"); } }
+                        MenuSeparator { }
+                        MenuItem { title: "Remove..."; activated => { root.action("remove"); } }
+                    }
+                    touch := TouchArea {
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) {
+                                if (e.button == PointerEventButton.left) {
+                                    root.pressed(row.id, e.modifiers.control, e.modifiers.shift);
+                                } else if (e.button == PointerEventButton.right && !row.selected) {
+                                    root.pressed(row.id, false, false);
+                                }
+                            }
+                        }
+                        double-clicked => { root.open(row.id); }
+                    }
+                }
+            }
+        }
+    }
+}

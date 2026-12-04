@@ -1,0 +1,280 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme, Label, Dim, Caption, Line, Btn, Toggle, Field, Segmented } from "widgets.slint";
+import { SettingsData } from "types.slint";
+import { Body } from "dialogs.slint";
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+    spacing: 14px;
+    padding-top: 4px;
+    Label { text: root.title; font-size: 15px; font-weight: 600; }
+    @children
+}
+
+// A label and what it does on the left, the control on the right.
+component Option inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> help;
+    spacing: 24px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        spacing: 2px;
+        Label { text: root.title; }
+        if root.help != "": Body { text: root.help; color: Theme.faint; font-size: 12px; }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        horizontal-stretch: 0;
+        @children
+    }
+}
+
+component Switch inherits VerticalLayout {
+    in-out property <bool> checked;
+    in property <string> label;
+    callback changed();
+    alignment: center;
+    Toggle { checked <=> root.checked; label: root.label; toggled => { root.changed(); } }
+}
+
+component Number inherits HorizontalLayout {
+    in-out property <string> text <=> field.text;
+    in property <string> unit;
+    in property <string> label;
+    callback changed();
+    spacing: 6px;
+    VerticalLayout {
+        alignment: center;
+        field := Field { width: 86px; label: root.label; edited => { root.changed(); } }
+    }
+    if root.unit != "": Caption { text: root.unit; width: 38px; }
+}
+
+export component SettingsPage inherits Rectangle {
+    in-out property <SettingsData> s;
+    in-out property <bool> dirty;
+    in property <bool> registered;
+    callback save();
+    callback discard();
+    callback pick-download-dir();
+    callback pick-watch-folder();
+    callback clear-watch-folder();
+    callback random-port();
+    callback register(bool);
+    callback open-data-folder();
+
+    VerticalLayout {
+        Rectangle {
+            height: 52px;
+            Label { text: "Settings"; font-size: 18px; font-weight: 600; x: 24px; width: parent.width - 48px; height: parent.height; }
+        }
+        Line { }
+        ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: 24px;
+                padding-top: 12px;
+                spacing: 18px;
+
+                Section {
+                    title: "Downloads";
+                    Option {
+                        title: "Save new downloads in";
+                        help: root.s.download-dir;
+                        Btn { text: "Change..."; clicked => { root.pick-download-dir(); } }
+                    }
+                    Option {
+                        title: "Ask before adding";
+                        help: "Choose where it goes and which files to get, every time.";
+                        Switch { checked <=> root.s.ask-before-adding; label: "Ask before adding"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Start right away";
+                        help: "Otherwise new torrents wait, paused.";
+                        Switch { checked <=> root.s.start-immediately; label: "Start right away"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Downloads at the same time";
+                        help: "The rest wait in line. Fewer at once means each finishes sooner.";
+                        Number { text <=> root.s.max-active; label: "Downloads at the same time"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Watch folder";
+                        help: root.s.watch-folder != "" ? root.s.watch-folder : "A .torrent file dropped in this folder is added by itself.";
+                        if root.s.watch-folder != "": Btn { text: "Turn off"; clicked => { root.clear-watch-folder(); } }
+                        Btn { text: "Choose..."; clicked => { root.pick-watch-folder(); } }
+                    }
+                    Option {
+                        title: "When all downloads finish";
+                        help: "Sleep and shut down count down for a minute first, so you can stop them.";
+                        VerticalLayout {
+                            alignment: center;
+                            Segmented { options: ["Nothing", "Quit", "Sleep", "Shut down"]; index <=> root.s.finished-action; picked => { root.dirty = true; } }
+                        }
+                    }
+                }
+                Line { }
+                Section {
+                    title: "Speed";
+                    Option {
+                        title: "Download limit";
+                        help: "0 for no limit.";
+                        Number { text <=> root.s.down-limit; unit: "KiB/s"; label: "Download limit"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Upload limit";
+                        help: "The speed test can pick the one that keeps downloads fast.";
+                        Number { text <=> root.s.up-limit; unit: "KiB/s"; label: "Upload limit"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Slow mode limits";
+                        help: "Used while slow mode is on, from the sidebar, the tray or the schedule. Download, then upload.";
+                        Number { text <=> root.s.slow-down; label: "Slow mode download limit"; changed => { root.dirty = true; } }
+                        Number { text <=> root.s.slow-up; unit: "KiB/s"; label: "Slow mode upload limit"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Slow mode every day";
+                        help: "24 hour clock. A window past midnight works too.";
+                        Number { text <=> root.s.schedule-from; label: "From"; changed => { root.dirty = true; } }
+                        Caption { text: "to"; }
+                        Number { text <=> root.s.schedule-to; label: "To"; changed => { root.dirty = true; } }
+                        Switch { checked <=> root.s.schedule; label: "Slow mode every day"; changed => { root.dirty = true; } }
+                    }
+                }
+                Line { }
+                Section {
+                    title: "Connection";
+                    Option {
+                        title: "Listening port";
+                        help: "Where other peers reach you.";
+                        Number { text <=> root.s.port; label: "Listening port"; changed => { root.dirty = true; } }
+                        Btn { text: "Random"; clicked => { root.random-port(); } }
+                    }
+                    Option {
+                        title: "Open the port on the router";
+                        help: "UPnP and NAT-PMP. Lets more peers connect to you, which is faster.";
+                        Switch { checked <=> root.s.forwarding; label: "Open the port on the router"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "DHT";
+                        help: "Finds peers without a tracker. Needed for most magnet links.";
+                        Switch { checked <=> root.s.dht; label: "DHT"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Local network peers";
+                        help: "Finds peers on your own network, which are the fastest of all.";
+                        Switch { checked <=> root.s.local-peers; label: "Local network peers"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Encryption";
+                        help: "Encrypted connections get past providers that slow torrents down.";
+                        VerticalLayout {
+                            alignment: center;
+                            Segmented { options: ["Prefer", "Require", "Allow either"]; index <=> root.s.encryption; picked => { root.dirty = true; } }
+                        }
+                    }
+                    Option {
+                        title: "Peers";
+                        help: "In total, per torrent, and how many to open at once. The speed test can size these.";
+                        Number { text <=> root.s.max-connections; label: "Peers in total"; changed => { root.dirty = true; } }
+                        Number { text <=> root.s.per-torrent; label: "Peers per torrent"; changed => { root.dirty = true; } }
+                        Number { text <=> root.s.half-open; label: "Opening at once"; changed => { root.dirty = true; } }
+                    }
+                }
+                Line { }
+                Section {
+                    title: "Seeding";
+                    Option {
+                        title: "Stop seeding at ratio";
+                        help: "Uploaded divided by downloaded. 0 keeps seeding until you stop it.";
+                        Number { text <=> root.s.ratio; label: "Stop seeding at ratio"; changed => { root.dirty = true; } }
+                    }
+                }
+                Line { }
+                Section {
+                    title: "Behaviour";
+                    Option {
+                        title: "Tracker boost";
+                        help: "Adds well known public trackers to public torrents for more peers. Private torrents are never touched.";
+                        Switch { checked <=> root.s.tracker-boost; label: "Tracker boost"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Offer copied magnet links";
+                        help: "When you switch to Torrent7 with a magnet link on the clipboard.";
+                        Switch { checked <=> root.s.clipboard; label: "Offer copied magnet links"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Tell me when a download finishes";
+                        Switch { checked <=> root.s.notify; label: "Tell me when a download finishes"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Keep running in the tray";
+                        help: "Closing the window keeps transfers going. Quit from the tray icon.";
+                        Switch { checked <=> root.s.tray; label: "Keep running in the tray"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Disk cache";
+                        help: "How much may wait in memory to be written, for fast lines on slow disks.";
+                        Number { text <=> root.s.cache; unit: "MiB"; label: "Disk cache"; changed => { root.dirty = true; } }
+                    }
+                }
+                Line { }
+                Section {
+                    title: "Safety";
+                    Option {
+                        title: "Scan finished downloads";
+                        help: "With Windows Defender, or ClamAV on Linux. Nothing is sent anywhere.";
+                        Switch { checked <=> root.s.scan; label: "Scan finished downloads"; changed => { root.dirty = true; } }
+                    }
+                    Option {
+                        title: "Also ask VirusTotal";
+                        help: "Optional. With your free API key from virustotal.com, programs in a download are looked up by fingerprint (a SHA-256 hash). The files themselves never leave your computer.";
+                        Switch { checked <=> root.s.use-virus-total; label: "Also ask VirusTotal"; changed => { root.dirty = true; } }
+                    }
+                    if root.s.use-virus-total: Option {
+                        title: "API key";
+                        Field { width: 320px; secret: true; text <=> root.s.virus-total-key; label: "VirusTotal API key"; edited => { root.dirty = true; } }
+                    }
+                }
+                Line { }
+                Section {
+                    title: "How torrents connect";
+                    Body { text: "BitTorrent has no central server holding the files. Each download comes in small pieces straight from other people who have it, and every piece is checked against a fingerprint inside the torrent, so a damaged or swapped piece is thrown away, never saved."; }
+                    Body { text: "To find those people, Torrent7 asks trackers (servers that only keep a list of who has what) and the DHT, a shared address book run by the peers themselves. Neither ever sees your files."; }
+                    Body { text: "What a torrent cannot check is whether the person who made it was honest. That is why programs get a warning when you add them, and why finished downloads are scanned."; }
+                    Body { text: "The people you share with can see your IP address, as with any direct connection. Only download what you have the right to."; }
+                }
+                Line { }
+                Section {
+                    title: "This computer";
+                    Option {
+                        title: "Open magnet links and .torrent files";
+                        help: root.registered ? "Torrent7 opens them. Undo gives them back to whatever opened them before." : "Register Torrent7 to open them.";
+                        if root.registered: Btn { text: "Undo"; clicked => { root.register(false); } }
+                        if !root.registered: Btn { text: "Register"; clicked => { root.register(true); } }
+                    }
+                    Option {
+                        title: "Torrent7's own files";
+                        help: "An empty file named portable next to Torrent7 keeps everything beside it instead.";
+                        Btn { text: "Open folder"; clicked => { root.open-data-folder(); } }
+                    }
+                }
+            }
+        }
+        if root.dirty: Rectangle {
+            height: 50px;
+            background: Theme.surface;
+            Line { y: 0px; }
+            HorizontalLayout {
+                padding: 10px;
+                padding-left: 24px;
+                spacing: 8px;
+                Dim { text: "You have unsaved changes."; horizontal-stretch: 1; }
+                Btn { text: "Discard"; clicked => { root.discard(); } }
+                Btn { kind: 1; text: "Save changes"; clicked => { root.save(); } }
+            }
+        }
+    }
+}
