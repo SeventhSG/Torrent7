@@ -52,7 +52,7 @@ pub fn add_font_fallbacks() {
     fonts.append_fallbacks(fontique::FallbackKey::new(han, None), extra.into_iter());
 }
 
-/// Linux asks fontconfig for each character, so nothing is missing there.
+/// Elsewhere the system picks fallback fonts. Not yet checked on a real Linux desktop.
 #[cfg(not(windows))]
 pub fn add_font_fallbacks() {}
 
@@ -69,6 +69,8 @@ pub fn has_tray_host() -> bool {
         .args([
             "--session",
             "--print-reply",
+            // The default wait is 25 s, which would stall startup on a stuck session bus.
+            "--reply-timeout=1000",
             "--dest=org.freedesktop.DBus",
             "/org/freedesktop/DBus",
             "org.freedesktop.DBus.NameHasOwner",

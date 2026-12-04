@@ -82,7 +82,8 @@ pub fn row(entry: &Entry, selected: bool) -> Row {
         size: if entry.has_metadata() { format::size(entry.wanted()).into() } else { "".into() },
         progress: (entry.progress() / 100.0) as f32,
         percent: if entry.has_metadata() { format::percent(entry.progress()).into() } else { "".into() },
-        status: status_text(entry).into(),
+        status: // A failed torrent says why in the list, as far as the column has room.
+        entry.error.as_deref().map_or_else(|| status_text(entry).into(), Into::into),
         down: speed(down).into(),
         up: speed(up).into(),
         eta: eta.into(),
@@ -95,7 +96,6 @@ pub fn row(entry: &Entry, selected: bool) -> Row {
         added: added_text(entry).into(),
         tone: tone(entry),
         selected,
-        error: entry.error.clone().or_else(|| entry.record.scan_message.clone()).unwrap_or_default().into(),
     }
 }
 
