@@ -38,6 +38,6 @@ fn write(level: &str, message: &str) {
     if let Ok(mut f) = fs::OpenOptions::new().create(true).append(true).open(&file) {
         // Names from torrents reach the log, so keep each entry to its own line.
         let message = message.replace(['\r', '\n'], " ");
-        let _ = writeln!(f, "{} {level:<5} {message}", chrono::Local::now().format("%Y-%m-%d %H:%M:%S"));
+        let _ = writeln!(f, "{} {level:<5} {message}", jiff::Zoned::now().strftime("%Y-%m-%d %H:%M:%S"));
     }
 }

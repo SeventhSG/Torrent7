@@ -9,8 +9,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::{Local, Timelike, Utc};
 use cxx::UniquePtr;
+use jiff::{Timestamp, Zoned};
 use t7_core::{
     format, log,
     paths::DataDir,
@@ -292,8 +292,8 @@ fn config(s: &Settings, bind: Option<&str>, limits: (i64, i64)) -> Config {
 }
 
 fn minute_of_day() -> i64 {
-    let now = Local::now();
-    i64::from(now.hour() * 60 + now.minute())
+    let now = Zoned::now();
+    i64::from(now.hour()) * 60 + i64::from(now.minute())
 }
 
 fn priority_value(p: Priority) -> u8 {
@@ -494,7 +494,7 @@ impl Service {
             save_dir: request.save_dir.clone(),
             wants_to_run: request.start,
             sequential: request.sequential,
-            added_utc: Utc::now(),
+            added_utc: Timestamp::now(),
             ..Record::default()
         };
         for skip in request.skip {
@@ -937,7 +937,7 @@ impl Service {
                 self.session.release_data(&e.record.id);
             }
             if e.is_complete() && !e.checking() && e.record.completed_utc.is_none() {
-                e.record.completed_utc = Some(Utc::now());
+                e.record.completed_utc = Some(Timestamp::now());
                 completed.push((e.record.id.clone(), e.name().to_string()));
             }
             if ratio_limit > 0.0

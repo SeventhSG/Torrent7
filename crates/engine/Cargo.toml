@@ -10,7 +10,7 @@ links = "torrent-rasterbar"
 [dependencies]
 cxx = "1"
 t7-core = { path = "../core" }
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+jiff = "0.2"
 
 [build-dependencies]
 cxx-build = "1"

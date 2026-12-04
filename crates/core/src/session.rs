@@ -3,7 +3,7 @@
 
 use std::{collections::BTreeMap, fs, io};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::{log, paths::DataDir, write_atomic};
@@ -44,8 +44,8 @@ pub struct Record {
     pub down_limit_kib: i64,
     #[serde(rename = "UpLimitKiB")]
     pub up_limit_kib: i64,
-    pub added_utc: DateTime<Utc>,
-    pub completed_utc: Option<DateTime<Utc>>,
+    pub added_utc: Timestamp,
+    pub completed_utc: Option<Timestamp>,
     /// All time payload bytes, so the ratio survives a restart.
     pub downloaded: i64,
     pub uploaded: i64,
@@ -69,7 +69,7 @@ impl Default for Record {
             sequential: false,
             down_limit_kib: 0,
             up_limit_kib: 0,
-            added_utc: Utc::now(),
+            added_utc: Timestamp::now(),
             completed_utc: None,
             downloaded: 0,
             uploaded: 0,

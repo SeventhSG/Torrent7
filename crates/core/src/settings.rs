@@ -3,7 +3,7 @@
 
 use std::{collections::hash_map::RandomState, fs, hash::BuildHasher, io};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -67,7 +67,7 @@ pub struct Settings {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase", default)]
 pub struct SpeedTestEntry {
-    pub when_utc: DateTime<Utc>,
+    pub when_utc: Timestamp,
     pub down_bps: i64,
     pub up_bps: i64,
     pub latency_ms: f64,

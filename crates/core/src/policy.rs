@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::settings::Settings;
 
@@ -39,7 +39,7 @@ pub struct QueueEntry {
     pub wants_to_run: bool,
     pub complete: bool,
     pub running: bool,
-    pub added: DateTime<Utc>,
+    pub added: Timestamp,
     pub forced: bool,
 }
 
@@ -118,7 +118,7 @@ mod tests {
             wants_to_run: true,
             complete: false,
             running: false,
-            added: DateTime::from_timestamp(minute * 60, 0).unwrap(),
+            added: Timestamp::from_second(minute * 60).unwrap(),
             forced: false,
         }
     }
