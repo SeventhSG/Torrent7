@@ -11,3 +11,6 @@ desktop.ini
 .DS_Store
 Torrent7-data/
 target/
+package/
+smoke/
+.vcpkg-cache/

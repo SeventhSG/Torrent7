@@ -157,10 +157,16 @@ export component Check inherits Rectangle {
     in-out property <bool> checked;
     in property <string> text;
     callback toggled(bool);
+    /// The owner holds the value: report the click and wait for `checked` to follow.
+    in property <bool> controlled;
+    function flip() {
+        if (!self.controlled) { self.checked = !self.checked; self.toggled(self.checked); }
+        else { self.toggled(!self.checked); }
+    }
     accessible-role: checkbox;
     accessible-label: self.text;
     accessible-checked: self.checked;
-    accessible-action-default => { self.checked = !self.checked; self.toggled(self.checked); }
+    accessible-action-default => { self.flip(); }
     height: 24px;
     min-width: layout.min-width;
     horizontal-stretch: 0;
@@ -182,7 +188,7 @@ export component Check inherits Rectangle {
         }
         if root.text != "": Label { text: root.text; }
     }
-    TouchArea { clicked => { root.checked = !root.checked; root.toggled(root.checked); } }
+    TouchArea { clicked => { root.flip(); } }
 }
 
 export component Field inherits Rectangle {
@@ -247,6 +253,7 @@ export component Segmented inherits Rectangle {
     in property <[string]> options;
     in-out property <int> index;
     callback picked(int);
+    in property <bool> controlled;
     height: 28px;
     horizontal-stretch: 0;
     background: Theme.sunken;
@@ -261,7 +268,7 @@ export component Segmented inherits Rectangle {
             accessible-role: tab;
             accessible-label: option;
             label := Label { text: option; horizontal-alignment: center; width: parent.width; color: root.index == i ? Theme.text : Theme.dim; }
-            area := TouchArea { clicked => { root.index = i; root.picked(i); } }
+            area := TouchArea { clicked => { if (!root.controlled) { root.index = i; } root.picked(i); } }
         }
     }
 }

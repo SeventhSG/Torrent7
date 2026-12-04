@@ -1,4 +1,4 @@
-import { ScrollView } from "std-widgets.slint";
+import { ScrollView, AboutSlint } from "std-widgets.slint";
 import { Theme, Label, Dim, Caption, Line, Btn, Toggle, Field, Segmented } from "widgets.slint";
 import { SettingsData } from "types.slint";
 import { Body } from "dialogs.slint";
@@ -56,6 +56,7 @@ export component SettingsPage inherits Rectangle {
     in-out property <SettingsData> s;
     in-out property <bool> dirty;
     in property <bool> registered;
+    in property <string> version;
     callback save();
     callback discard();
     callback pick-download-dir();
@@ -259,6 +260,15 @@ export component SettingsPage inherits Rectangle {
                         title: "Torrent7's own files";
                         help: "An empty file named portable next to Torrent7 keeps everything beside it instead.";
                         Btn { text: "Open folder"; clicked => { root.open-data-folder(); } }
+                    }
+                }
+                Line { }
+                Section {
+                    title: "About";
+                    Body { text: "Torrent7 " + root.version + " by SeventhSG. MIT licence. Built on libtorrent, OpenSSL, Boost and Slint; their licences are in THIRD-PARTY-NOTICES.txt with the download."; }
+                    HorizontalLayout {
+                        alignment: start;
+                        AboutSlint { width: 180px; height: 120px; }
                     }
                 }
             }

@@ -1,0 +1,4 @@
+# A clean Windows install has no Visual C++ runtime, so it is linked in. This has to match
+# the vcpkg triplet named in crates/engine/build.rs.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

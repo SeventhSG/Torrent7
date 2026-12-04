@@ -2,7 +2,7 @@
 
 use std::{fs, io::Read, path::PathBuf, thread};
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, SharedString};
 use t7_core::{
     format,
     input::{self, InputKind},
@@ -17,7 +17,7 @@ use t7_net::fetch;
 
 use crate::{
     FileRow,
-    app::{App, later},
+    app::{App, later, sync},
     platform,
 };
 
@@ -238,7 +238,7 @@ impl App {
                 ..FileRow::default()
             })
             .collect();
-        self.ui.set_add_files(ModelRc::new(VecModel::from(rows)));
+        sync(self.ui.get_add_files(), rows, |m| self.ui.set_add_files(m));
         let chosen = add.files.iter().filter(|f| f.2).count();
         let bytes: u64 = add.files.iter().filter(|f| f.2).map(|f| f.1).sum();
         let total = add.files.len();
@@ -258,7 +258,8 @@ impl App {
             Some(f) => format!("{} free on this drive", format::size(f)).into(),
             None => SharedString::new(),
         });
-        self.ui.set_add_can(add.fetching.is_none() && (total == 0 || chosen > 0) && !folder.trim().is_empty());
+        let full_path = std::path::Path::new(folder.trim()).is_absolute();
+        self.ui.set_add_can(add.fetching.is_none() && (total == 0 || chosen > 0) && full_path);
     }
 
     pub fn add_include(&mut self, path: Option<&str>, on: bool) {

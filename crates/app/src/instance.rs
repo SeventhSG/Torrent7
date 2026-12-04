@@ -3,26 +3,46 @@
 //! argument per line, an empty line meaning "come to the front".
 
 use std::{
-    io::{BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Read, Write},
     thread,
 };
 
-use interprocess::local_socket::{GenericNamespaced, ListenerOptions, Stream, prelude::*};
+#[cfg(not(windows))]
+use interprocess::local_socket::GenericFilePath;
+#[cfg(windows)]
+use interprocess::local_socket::GenericNamespaced;
+use interprocess::local_socket::{ListenerOptions, Name, Stream, prelude::*};
 use t7_core::log;
 
 /// A magnet link with many trackers is a few KiB; anything past this is not ours.
 const MAX_MESSAGE: u64 = 256 * 1024;
 
-fn name() -> String {
-    let user = std::env::var(if cfg!(windows) { "USERNAME" } else { "USER" }).unwrap_or_default();
-    format!("torrent7-{}", user.to_lowercase())
+/// A pipe's default access list lets only its owner write to it.
+#[cfg(windows)]
+fn address() -> io::Result<Name<'static>> {
+    let user = std::env::var("USERNAME").unwrap_or_default();
+    format!("torrent7-{}", user.to_lowercase()).to_ns_name::<GenericNamespaced>()
+}
+
+/// A socket file in a folder only this user can enter. An abstract socket, the other choice
+/// on Linux, would let any account on the machine hand us torrents.
+#[cfg(not(windows))]
+fn socket_path() -> std::path::PathBuf {
+    let var = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    match var("XDG_RUNTIME_DIR") {
+        Some(runtime) => runtime.join("torrent7.sock"),
+        None => var("HOME").unwrap_or_default().join(".torrent7.sock"),
+    }
+}
+
+#[cfg(not(windows))]
+fn address() -> io::Result<Name<'static>> {
+    socket_path().to_fs_name::<GenericFilePath>()
 }
 
 /// True when another instance took the arguments.
 pub fn hand_over(args: &[String]) -> bool {
-    let name = name();
-    let Ok(name) = name.as_str().to_ns_name::<GenericNamespaced>() else { return false };
-    let Ok(mut stream) = Stream::connect(name) else { return false };
+    let Ok(mut stream) = address().and_then(Stream::connect) else { return false };
     let mut message = String::new();
     if args.is_empty() {
         message.push('\n');
@@ -36,11 +56,12 @@ pub fn hand_over(args: &[String]) -> bool {
 
 /// Listens for later launches. `received` gets each line, possibly empty.
 pub fn listen(received: impl Fn(String) + Send + 'static) -> bool {
-    let name = name();
-    let listener = name
-        .as_str()
-        .to_ns_name::<GenericNamespaced>()
-        .and_then(|n| ListenerOptions::new().name(n).create_sync());
+    // A crash leaves the socket file behind. Nobody answering on it means it is safe to remove.
+    #[cfg(not(windows))]
+    if address().and_then(Stream::connect).is_err() {
+        let _ = std::fs::remove_file(socket_path());
+    }
+    let listener = address().and_then(|a| ListenerOptions::new().name(a).create_sync());
     let listener = match listener {
         Ok(l) => l,
         Err(e) => {

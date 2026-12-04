@@ -4,78 +4,163 @@ on:
   push:
     branches:
       - main
+      - rust-rewrite
     tags:
       - 'v*'
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  # The vcpkg commit pins libtorrent, Boost and OpenSSL. Move it on purpose, then check advisories.
+  VCPKG_COMMIT: e847a87ca2cf996c461f2c9d58f7ed0c53872649
+  CARGO_TERM_COLOR: always
+
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: win-x64
+            os: windows-latest
+            triplet: x64-windows-static
+            target: x86_64-pc-windows-msvc
+          - name: linux-x64
+            os: ubuntu-22.04
+            triplet: x64-linux
+            target: x86_64-unknown-linux-gnu
+          - name: linux-arm64
+            os: ubuntu-22.04-arm
+            triplet: arm64-linux
+            target: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pkg-config libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libgtk-3-dev libdbus-1-dev xvfb imagemagick > /dev/null
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
+        shell: bash
+
+      - uses: actions/cache@v4
+        with:
+          path: .vcpkg-cache
+          key: vcpkg-${{ matrix.triplet }}-${{ env.VCPKG_COMMIT }}
+
+      - name: libtorrent
+        shell: bash
+        run: |
+          vcpkg="$RUNNER_TEMP/vcpkg"
+          git clone -q https://github.com/microsoft/vcpkg "$vcpkg"
+          git -C "$vcpkg" checkout -q "$VCPKG_COMMIT"
+          mkdir -p "$GITHUB_WORKSPACE/.vcpkg-cache"
+          export VCPKG_DEFAULT_BINARY_CACHE="$GITHUB_WORKSPACE/.vcpkg-cache"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            "$vcpkg/bootstrap-vcpkg.bat" -disableMetrics
+            "$vcpkg/vcpkg.exe" install "libtorrent[core]:${{ matrix.triplet }}"
+          else
+            "$vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+            "$vcpkg/vcpkg" install "libtorrent[core]:${{ matrix.triplet }}"
+          fi
+          echo "T7_VCPKG=$vcpkg" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ matrix.name }}-${{ hashFiles('Cargo.lock') }}
+
+      - name: Tests
+        run: cargo test --workspace --locked --release
+
+      - name: Lints
+        run: cargo clippy --workspace --all-targets --locked --release -- -D warnings
+
+      - name: Build
+        run: cargo build -p torrent7 --release --locked
+
+      # A clean Windows install has no Visual C++ runtime, so the exe must not ask for it.
+      - name: No runtime to install
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          if grep -a -q -i 'VCRUNTIME140\|MSVCP140' target/release/Torrent7.exe; then
+            echo "Torrent7.exe depends on the Visual C++ runtime"; exit 1
+          fi
+
+      # Starts the real build and checks that the engine comes up and keeps running.
+      - name: Smoke test
+        shell: bash
+        run: |
+          rm -rf smoke && mkdir smoke
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp target/release/Torrent7.exe smoke/ && touch smoke/portable
+            ./smoke/Torrent7.exe & pid=$!
+            sleep 20
+            kill -0 $pid && echo "still running after 20 s"
+            taskkill //F //IM Torrent7.exe
+          else
+            cp target/release/Torrent7 smoke/ && touch smoke/portable
+            xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
+              ./smoke/Torrent7 > smoke/run.txt 2>&1 &
+              pid=$!
+              sleep 20
+              import -window root smoke.png
+              if kill -0 $pid 2>/dev/null; then echo "still running after 20 s"; kill $pid; else echo "exited early"; cat smoke/run.txt; exit 1; fi'
+          fi
+          cat smoke/Torrent7-data/torrent7.log
+          grep -q "started, 0 torrents" smoke/Torrent7-data/torrent7.log
+
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Linux'
+        with:
+          name: smoke-${{ matrix.name }}
+          path: smoke.png
+
+      - name: Package
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          mkdir -p package dist
+          installed="$T7_VCPKG/installed/${{ matrix.triplet }}"
+          python3 build/notices.py "$installed" "${{ matrix.target }}" package/THIRD-PARTY-NOTICES.txt \
+            || python build/notices.py "$installed" "${{ matrix.target }}" package/THIRD-PARTY-NOTICES.txt
+          cp LICENSE package/LICENSE.txt
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            cp target/release/Torrent7.exe package/
+            (cd package && 7z a -bd "../dist/Torrent7-$version-${{ matrix.name }}.zip" .)
+            "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "//DAppVersion=$version" installer/Torrent7.iss
+          else
+            cp target/release/Torrent7 package/
+            tar -czf "dist/Torrent7-$version-${{ matrix.name }}.tar.gz" -C package .
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: torrent7-${{ matrix.name }}
+          path: dist/*
+
+  audit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Run tests
-        run: dotnet run --project tests/Torrent7.Tests -c Release
-
-      - name: Build and package
-        run: bash build/build.sh --skip-tests
-
-      # Starts the real Linux build on a virtual display: it must open its window, start the
-      # engine and keep running. The screenshot is kept so the window can be checked by eye.
-      - name: Linux smoke test
+      - name: Known vulnerabilities in dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq xvfb imagemagick libice6 libsm6 libfontconfig1 > /dev/null
-          cd publish/linux-x64
-          touch portable
-          xvfb-run -a -s "-screen 0 1280x800x24" bash -c '
-            ./Torrent7 > run.txt 2>&1 &
-            pid=$!
-            sleep 20
-            import -window root ../../linux-smoke.png
-            if kill -0 $pid 2>/dev/null; then echo "still running after 20 s"; kill $pid; else echo "exited early"; cat run.txt; exit 1; fi'
-          cat Torrent7-data/torrent7.log
-          grep -q "started, 0 torrents" Torrent7-data/torrent7.log
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: linux-smoke
-          path: linux-smoke.png
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: torrent7-${{ github.sha }}
-          path: dist/*
-
-  installer:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Publish and build the setup
-        shell: pwsh
-        run: |
-          $v = ([xml](Get-Content src/Torrent7/Torrent7.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          dotnet publish src/Torrent7/Torrent7.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -o publish/win-x64
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer/Torrent7.iss
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: torrent7-setup
-          path: dist/*.exe
+          cargo install cargo-audit --locked
+          cargo audit
 
   release:
-    needs: [build, installer]
+    needs: [build, audit]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
@@ -83,15 +168,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: torrent7-${{ github.sha }}
+          pattern: torrent7-*
+          merge-multiple: true
           path: dist
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: torrent7-setup
-          path: dist
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v2
         with:
+          name: Torrent7 Rust ${{ github.ref_name }}
           files: dist/*
           generate_release_notes: true

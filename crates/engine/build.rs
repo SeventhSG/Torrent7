@@ -7,8 +7,8 @@ fn main() {
     let windows = env::var("CARGO_CFG_TARGET_OS").unwrap() == "windows";
     let arm = env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "aarch64";
     let triplet = match (windows, arm) {
-        (true, false) => "x64-windows-static-md",
-        (true, true) => "arm64-windows-static-md",
+        (true, false) => "x64-windows-static",
+        (true, true) => "arm64-windows-static",
         (false, false) => "x64-linux",
         (false, true) => "arm64-linux",
     };
@@ -81,6 +81,7 @@ fn main() {
         println!("cargo:rustc-link-lib=static=ssl");
         println!("cargo:rustc-link-lib=static=crypto");
         println!("cargo:rustc-link-lib=pthread");
+        println!("cargo:rustc-link-lib=dl");
     }
 
     for f in ["src/ffi.rs", "cpp/shim.cpp", "cpp/shim.h"] {

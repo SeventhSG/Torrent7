@@ -101,6 +101,27 @@ pub struct App {
     icons: [slint::Image; 3],
     ticks: u64,
     pub quitting: bool,
+    pub has_tray: bool,
+}
+
+/// Puts `items` into the list already on screen, touching only rows that changed. A new
+/// model would throw away the scroll position every second.
+pub fn sync<T: Clone + PartialEq + 'static>(current: ModelRc<T>, items: Vec<T>, set: impl FnOnce(ModelRc<T>)) {
+    let Some(model) = current.as_any().downcast_ref::<VecModel<T>>() else {
+        set(ModelRc::new(VecModel::from(items)));
+        return;
+    };
+    let length = items.len();
+    for (i, item) in items.into_iter().enumerate() {
+        match model.row_data(i) {
+            Some(old) if old == item => {}
+            Some(_) => model.set_row_data(i, item),
+            None => model.push(item),
+        }
+    }
+    while model.row_count() > length {
+        model.remove(model.row_count() - 1);
+    }
 }
 
 fn png(bytes: &[u8]) -> slint::Image {
@@ -125,6 +146,7 @@ impl App {
         ui.set_toasts(ModelRc::from(toasts.clone()));
         ui.set_details_height(state.details_height as f32);
         ui.set_registered(platform::registered());
+        ui.set_app_version(env!("CARGO_PKG_VERSION").into());
 
         Self {
             service,
@@ -164,6 +186,7 @@ impl App {
             ],
             ticks: 0,
             quitting: false,
+            has_tray: false,
         }
     }
 
@@ -202,6 +225,8 @@ impl App {
             }
         }
         self.poll_add();
+        // Whatever was waiting behind a dialog gets its turn.
+        self.next_source();
         self.expire_toasts();
         self.watch_folder();
         self.tick_countdown();
@@ -703,6 +728,8 @@ impl App {
             1 => crate::quit(),
             action => {
                 let power = if action == 2 { platform::Power::Sleep } else { platform::Power::ShutDown };
+                // The countdown takes the dialog's place, so a half finished add is dropped.
+                self.cancel_add();
                 self.countdown = Some((power, Instant::now() + Duration::from_secs(60)));
                 self.ui.set_countdown_title(
                     if action == 2 { "This computer goes to sleep" } else { "This computer shuts down" }.into(),
@@ -782,7 +809,6 @@ impl App {
                 self.queue.push_back((path.to_string_lossy().into_owned(), true));
             }
         }
-        self.next_source();
     }
 
     /// Renames a file the watch folder delivered so it is not taken twice.

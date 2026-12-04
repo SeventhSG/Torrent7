@@ -13,6 +13,7 @@ use std::{
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use t7_core::{
     format,
+    session::Priority,
     settings::{EncryptionMode, Settings, SpeedTestEntry},
     speed::SpeedTestResult,
 };
@@ -21,7 +22,7 @@ use t7_net::speedtest::{self, Phase, Progress};
 
 use crate::{
     Fact, FileRow, HistoryRow, PeerRow, SettingsData, TrackerRow,
-    app::{App, later},
+    app::{App, later, sync},
     platform, view,
 };
 
@@ -108,9 +109,8 @@ impl App {
                 if let Some(m) = meta.filter(|m| !m.comment.is_empty()) {
                     facts.push(("Comment", m.comment.chars().take(300).collect()));
                 }
-                ui.set_facts(model(
-                    facts.into_iter().map(|(l, v)| Fact { label: l.into(), value: v.into() }).collect(),
-                ));
+                let facts = facts.into_iter().map(|(l, v)| Fact { label: l.into(), value: v.into() }).collect();
+                sync(ui.get_facts(), facts, |m| ui.set_facts(m));
                 let pieces = self.service.piece_map(&id);
                 let have = pieces.iter().filter(|p| **p != 0).count();
                 ui.set_piece_summary(if pieces.is_empty() {
@@ -118,7 +118,7 @@ impl App {
                 } else {
                     format!("{have} of {} pieces", pieces.len()).into()
                 });
-                ui.set_pieces(model(view::piece_buckets(&pieces, 160)));
+                sync(ui.get_pieces(), view::piece_buckets(&pieces, 160), |m| ui.set_pieces(m));
             }
             1 => {
                 let rows = match &entry.meta {
@@ -128,6 +128,8 @@ impl App {
                         .into_iter()
                         .map(|f| {
                             let path = relative_path(meta, &f.path);
+                            // What was chosen, which the engine applies a moment later.
+                            let chosen = entry.record.file_priorities.get(&path).copied().unwrap_or(Priority::Normal);
                             let share = if f.size > 0 { f.done as f64 / f.size as f64 } else { 1.0 };
                             FileRow {
                                 path: path.as_str().into(),
@@ -135,18 +137,18 @@ impl App {
                                 size: format::size(f.size.max(0) as u64).into(),
                                 progress: share as f32,
                                 percent: format::percent(share * 100.0).into(),
-                                priority: match f.priority {
-                                    1..=3 => 0,
-                                    5..=u8::MAX => 2,
-                                    _ => 1,
+                                priority: match chosen {
+                                    Priority::Lowest | Priority::Low => 0,
+                                    Priority::DoNotDownload | Priority::Normal => 1,
+                                    Priority::High | Priority::Highest | Priority::Immediate => 2,
                                 },
-                                include: f.priority > 0,
+                                include: chosen != Priority::DoNotDownload,
                             }
                         })
                         .collect(),
                     None => Vec::new(),
                 };
-                ui.set_files(model(rows));
+                sync(ui.get_files(), rows, |m| ui.set_files(m));
             }
             2 => {
                 let speed = |v: i32| if v > 0 { format::speed(v as u64) } else { String::new() };
@@ -176,7 +178,7 @@ impl App {
                         }
                     })
                     .collect();
-                ui.set_peers(model(rows));
+                sync(ui.get_peers(), rows, |m| ui.set_peers(m));
             }
             _ => {
                 let rows = self
@@ -191,7 +193,7 @@ impl App {
                         message: t.message.into(),
                     })
                     .collect();
-                ui.set_trackers(model(rows));
+                sync(ui.get_trackers(), rows, |m| ui.set_trackers(m));
             }
         }
     }

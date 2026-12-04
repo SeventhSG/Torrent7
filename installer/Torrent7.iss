@@ -20,7 +20,7 @@ PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist
 OutputBaseFilename=Torrent7-Setup-{#AppVersion}
-SetupIconFile=..\src\Torrent7\Assets\Torrent7.ico
+SetupIconFile=..\crates\app\assets\Torrent7.ico
 UninstallDisplayIcon={app}\Torrent7.exe
 WizardStyle=modern
 Compression=lzma2/max
@@ -35,7 +35,9 @@ UsePreviousAppDir=yes
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [Files]
-Source: "..\publish\win-x64\Torrent7.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\package\Torrent7.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\package\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\package\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Torrent7"; Filename: "{app}\Torrent7.exe"

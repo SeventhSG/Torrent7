@@ -136,10 +136,17 @@ fn run(dir: paths::DataDir, args: Vec<String>, hidden: bool) -> Result<(), Strin
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, Duration::from_secs(1), || with(App::tick));
 
-    if !quiet {
-        tray.show().map_err(|e| e.to_string())?;
-    }
-    if !hidden {
+    // Some Linux desktops have no tray. Without one, closing the window has to quit.
+    let has_tray = !quiet
+        && match tray.show() {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn(&format!("no tray icon: {e}"));
+                false
+            }
+        };
+    with(|app| app.has_tray = has_tray);
+    if !hidden || !has_tray {
         ui.show().map_err(|e| e.to_string())?;
         ui.invoke_focus_keys();
     }
@@ -171,13 +178,16 @@ fn quiet_view(app: &mut App) {
         "settings" => app.ui.set_page(2),
         "link" => app.ui.set_dialog(1),
         "create" => app.open_create(),
-        "details" => Timer::single_shot(Duration::from_millis(1500), || {
-            with(|app| {
-                if let Some(id) = app.visible.first().cloned() {
-                    app.select(vec![id]);
-                }
+        view @ ("details" | "files") => {
+            app.ui.set_details_tab(i32::from(view == "files"));
+            Timer::single_shot(Duration::from_millis(1500), || {
+                with(|app| {
+                    if let Some(id) = app.visible.last().cloned() {
+                        app.select(vec![id]);
+                    }
+                });
             });
-        }),
+        }
         _ => {}
     }
 }
@@ -237,7 +247,7 @@ fn wire(ui: &AppWindow) {
         let mut keep = true;
         with(|app| {
             remember(app);
-            keep = app.service.settings.close_to_tray;
+            keep = app.service.settings.close_to_tray && app.has_tray;
         });
         if keep {
             CloseRequestResponse::HideWindow

@@ -110,7 +110,7 @@ export component AddDialog inherits Sheet {
                 padding-left: 10px;
                 padding-right: 10px;
                 spacing: 10px;
-                Check { checked: file.include; toggled(on) => { root.include-file(file.path, on); } }
+                Check { controlled: true; checked: file.include; toggled(on) => { root.include-file(file.path, on); } }
                 Label { text: file.path; horizontal-stretch: 1; color: file.include ? Theme.text : Theme.faint; }
                 Dim { text: file.size; horizontal-alignment: right; width: 78px; }
             }

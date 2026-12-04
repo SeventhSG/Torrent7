@@ -6,6 +6,9 @@ use std::path::Path;
 const PROGRAMS: &[&str] = &[
     "exe", "msi", "bat", "cmd", "com", "scr", "pif", "ps1", "vbs", "vbe", "js", "jse", "wsf",
     "hta", "jar", "lnk", "dll", "reg", "cpl", "msc", "apk", "sh", "appimage", "deb", "rpm", "run",
+    // Shortcuts and installers that run something when opened.
+    "url", "desktop", "chm", "scf", "wsh", "ws", "msp", "msix", "appx", "application", "appref-ms",
+    "settingcontent-ms",
 ];
 
 const MEDIA: &[&str] = &[

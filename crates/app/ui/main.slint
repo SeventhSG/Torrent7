@@ -203,6 +203,7 @@ export component AppWindow inherits Window {
     in-out property <SettingsData> settings;
     in-out property <bool> settings-dirty;
     in property <bool> registered;
+    in property <string> app-version;
     callback settings-save();
     callback settings-discard();
     callback pick-download-dir();
@@ -498,6 +499,7 @@ export component AppWindow inherits Window {
                         s <=> root.settings;
                         dirty <=> root.settings-dirty;
                         registered: root.registered;
+                        version: root.app-version;
                         save => { root.settings-save(); }
                         discard => { root.settings-discard(); }
                         pick-download-dir => { root.pick-download-dir(); }

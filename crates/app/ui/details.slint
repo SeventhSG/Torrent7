@@ -135,7 +135,7 @@ export component Details inherits Rectangle {
                     padding-left: 14px;
                     padding-right: 14px;
                     spacing: 12px;
-                    Check { checked: file.include; toggled(on) => { root.include-file(file.path, on); } }
+                    Check { controlled: true; checked: file.include; toggled(on) => { root.include-file(file.path, on); } }
                     Rectangle {
                         horizontal-stretch: 1;
                         Label { text: file.name; width: parent.width; height: parent.height; color: file.include ? Theme.text : Theme.faint; }
@@ -153,6 +153,7 @@ export component Details inherits Rectangle {
                         Segmented {
                             options: ["Low", "Normal", "High"];
                             index: file.priority;
+                            controlled: true;
                             picked(i) => { root.priority(file.path, i); }
                         }
                     }

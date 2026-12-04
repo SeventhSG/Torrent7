@@ -15,13 +15,13 @@
 
 ## [Download Torrent7](https://github.com/SeventhSG/Torrent7/releases/latest)
 
-Free. Open source. One file, nothing to install. Opens in about a second.
+Free. Open source. One file, nothing else to install. Now written in Rust.
 
 </div>
 
 ---
 
-<img src="assets/app.png" alt="Torrent7: the sidebar of transfer views, the torrent table, and the files of the selected torrent below it" width="100%">
+<img src="assets/app.png" alt="Torrent7: transfer views in the sidebar and the torrent table" width="100%">
 
 ## Get started in a minute
 
@@ -42,34 +42,37 @@ Free. Open source. One file, nothing to install. Opens in about a second.
 | Ctrl+Enter | Open the folder of the selected torrent |
 | Ctrl+F | Search; Esc clears it |
 
-Want it to open magnet links from your browser? **Settings, This computer, Open magnet links and
-.torrent files with Torrent7.** It only writes to your own user account and never runs on its own.
+Want it to open magnet links from your browser? **Settings, This computer, Register.** It only
+writes to your own user account, and **Undo** takes it back.
 
 ### Updating
 
-Torrent7 checks GitHub for a new version when it starts. When there is one, an **Update** button
-appears in the status bar; it opens the release page. Run the new setup over the old one: it says
-it is updating, and keeps your torrents and settings.
+Torrent7 checks GitHub for a new version when it starts. When there is one, the status bar says so
+and opens the release page. Run the new setup over the old one: it says it is updating, and keeps
+your torrents and settings.
+
+**Coming from 0.2.0:** your list, settings and files carry over. Each torrent is checked once on
+the first start, because the new engine cannot read the old engine's progress files. Nothing is
+downloaded again that is already on disk.
 
 ### Install on Linux
 
 ```bash
 # Pick linux-x64, or linux-arm64 for a Raspberry Pi or other ARM machine.
-curl -LO https://github.com/SeventhSG/Torrent7/releases/latest/download/Torrent7-0.2.0-linux-x64.tar.gz
 mkdir -p ~/.local/opt/torrent7
 tar -xzf Torrent7-*-linux-x64.tar.gz -C ~/.local/opt/torrent7
 ~/.local/opt/torrent7/Torrent7
 ```
 
-Then open **Settings, This computer, Add to applications menu**: Torrent7 shows up in your app menu
-and opens magnet links from your browser. To update, extract the new version over the same folder.
+Then open **Settings, This computer, Register**: Torrent7 shows up in your app menu and opens
+magnet links from your browser. To update, extract the new version over the same folder.
 For virus scans of finished downloads, install ClamAV (`sudo apt install clamav` on Debian and Ubuntu).
 
 ### Requirements
 
 - Windows 10 or 11, x64
-- Any recent 64 bit Linux desktop, x64 or arm64 (X11 or XWayland)
-- Nothing else. The .NET runtime is inside the file.
+- A 64 bit Linux desktop, x64 or arm64, as new as Ubuntu 22.04, with GTK 3 and fontconfig
+- Nothing else. There is no runtime to install.
 
 ### "Windows protected your PC"
 
@@ -83,7 +86,7 @@ exactly what you are running.
 Everything a torrent client should do, without the clutter:
 
 - **Any torrent:** magnet links, bare info hashes, `.torrent` files, links to `.torrent` files on the web, v1, v2 and hybrid torrents.
-- **Choose the files.** Untick what you do not want before it starts, or later from the Files tab.
+- **Choose the files.** Untick what you do not want before it starts, or later from the Files tab. Magnet links get their file list first, so you can choose there too.
 - **A real table.** Sort by any column, drag columns to reorder them, resize them, and right click a header to choose which ones show. It all sticks between runs, along with the window and the details panel.
 - **Select several and act on all of them.** Pause, resume, check, copy magnet links or remove in one go.
 - **Pause, resume, move, check again, remove.** Moving keeps going from the new place. Removing asks first, and deleting the files is a separate, red choice.
@@ -95,6 +98,10 @@ And the parts most clients leave out:
 
 | Feature | What it does |
 | --- | --- |
+| **Control from the tray** | Live speeds, pause or resume everything, slow mode, add from the clipboard and open recent downloads, without opening the window. The icon shows whether data is moving. |
+| **Create torrents** | Make a `.torrent` from a file or folder and start seeding it. |
+| **When everything has finished** | Quit, sleep or shut down, with a minute to change your mind. |
+| **Safety checks** | A warning for programs, a louder one for programs posing as videos or documents, and a virus scan of finished downloads. |
 | **Speed test** | Measures your line against Cloudflare's speed test servers, with your torrents held back so they do not skew it. |
 | **Tune to my line** | Turns the result into settings: an upload cap at 80% of your uplink, which is what keeps downloads fast, and connection counts sized to your speed. One click. |
 | **Tracker boost** | Adds well run public trackers to public torrents, so they find more peers sooner. The list refreshes daily. Private torrents are never touched. |
@@ -110,8 +117,6 @@ And the parts most clients leave out:
 
 It sits in the tray when you close the window, so downloads carry on. Quit from the tray menu.
 
-<img src="assets/speedtest.png" alt="The speed test page with a suggestion to cap upload at 80% of the uplink" width="100%">
-
 ---
 
 ## For the nerds
@@ -121,34 +126,24 @@ Everything below is how it works. None of it is needed to use Torrent7.
 ### Shape
 
 ```
-src/Torrent7.Core/   The engine side, no UI. Builds on MonoTorrent.
-  TorrentService       Owns the engine and every torrent; one tick a second runs limits,
-                       the queue, ratios, completion and saving.
-  QueuePolicy          Which downloads run, which wait. Pure, tested.
-  SpeedSchedule        Which limits apply right now. Pure, tested.
-  SpeedTest            Latency, then six parallel streams each way for eight seconds.
-  TrackerBoost         The public tracker list, and the rule that private torrents are left alone.
-  TorrentInput         Recognises magnets, hashes, links and files in pasted text.
-src/Torrent7/        The Avalonia app: one window, three pages, three dialogs.
-tests/Torrent7.Tests Headless checks, plus a real download between two engines over 127.0.0.1.
-build/               build.ps1 and build.sh publish all three targets; make-assets.py draws the icons.
+crates/core/    Formatting, settings, session, schedule, safety lists. No engine, no UI.
+crates/engine/  libtorrent through a small C++ bridge, plus the queue, ratios and saving.
+crates/net/     .torrent downloads, tracker list, update check, speed test, virus scan.
+crates/app/     The window and the tray, built with Slint.
+build/          make-assets.py draws the icons, notices.py collects third party licences.
 ```
 
 ### Why it is fast
 
-- **Many connections, opened quickly.** Up to 500 peers in total by default, 64 opening at once, tunable, and the speed test sizes them to your line.
-- **Upload capped below the line.** A saturated uplink queues the acknowledgements that every download depends on, and the download stalls with it. Capping at 80% of the measured uplink keeps that room.
-- **A disk cache** batches writes, so a fast line is not held back by a slow disk.
-- **More sources.** DHT, peer exchange, local peer discovery, UPnP and NAT-PMP port forwarding, web seeds, and tracker boost for public torrents.
+- **[libtorrent](https://libtorrent.org)** does the transfers: the engine behind qBittorrent and Deluge.
+- **Nothing is polled that can be pushed.** The engine reports only the torrents that changed, and
+  the window redraws only the rows that changed. Hidden in the tray, it updates only the tray.
+- **Many connections, opened quickly,** and the speed test sizes them to your line.
+- **Upload capped below the line.** A saturated uplink queues the acknowledgements that every
+  download depends on. Capping at 80% of the measured uplink keeps that room.
+- **More sources.** DHT, peer exchange, local peer discovery, UPnP and NAT-PMP port forwarding,
+  web seeds, and tracker boost for public torrents.
 - **A queue.** Five downloads at full speed finish sooner than fifty at a crawl.
-
-### Why it is small, and quick to open
-
-One self-contained file per platform, trimmed at publish so code the app never calls is left
-out. Settings and the session are read with serializers generated at build time, which is
-what makes trimming safe. The code is compiled ahead of time, so the window opens in about a
-second instead of nearly three; that doubles the download to about 30 MB, which is the right
-trade for an app you open every day.
 
 ### Where it keeps things
 
@@ -161,13 +156,16 @@ trade for an app you open every day.
 
 ### Build it yourself
 
+Needs Rust (stable) and [vcpkg](https://github.com/microsoft/vcpkg).
+
 ```powershell
-dotnet run --project tests\Torrent7.Tests         # headless checks and a loopback download
-dotnet run --project src\Torrent7                 # run from source
-powershell -File build\build.ps1                  # tests, then publish win-x64, linux-x64, linux-arm64 to dist\
+vcpkg install libtorrent[core]:x64-windows-static     # x64-linux or arm64-linux there
+$env:T7_VCPKG = "C:\path\to\vcpkg"
+cargo test --workspace                                 # includes real transfers over 127.0.0.1
+cargo run -p torrent7 --release
 ```
 
-On Linux or macOS, `bash build/build.sh` does the same. Needs the .NET 10 SDK.
+On Linux, install the packages listed in [the build workflow](.github/workflows/build.yml) first.
 
 ## Use it legally
 
@@ -179,5 +177,7 @@ material without permission is illegal in most places.
 
 [MIT](LICENSE). Made by [SeventhSG](https://github.com/SeventhSG).
 
-Built on [MonoTorrent](https://github.com/alanmcgovern/monotorrent) and [Avalonia](https://avaloniaui.net/).
-Icons from [Tabler Icons](https://tabler.io/icons) (MIT).
+Built on [libtorrent](https://libtorrent.org), [OpenSSL](https://openssl.org), [Boost](https://boost.org) and [Slint](https://slint.dev).
+Icons from [Tabler Icons](https://tabler.io/icons) (MIT). Full texts are in `THIRD-PARTY-NOTICES.txt` in every download.
+
+<a href="https://slint.dev"><img alt="Made with Slint" src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" width="160"></a>
