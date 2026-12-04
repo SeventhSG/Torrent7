@@ -1,27 +1,70 @@
 <div align="center">
 
-<img src="assets/icon-512.png" alt="Torrent7" width="96">
+<img src="assets/icon-512.png" alt="Torrent7" width="104">
 
 # Torrent7
 
-### Paste a link, get the file. Fast, small, and it runs on any PC.
+### Paste a link, get the file. Now rebuilt from the ground up in Rust.
 
-**A free torrent client for Windows and Linux, with a speed test and an autotuner built in.**
+A free, open source torrent client for Windows and Linux, with a speed test and an autotuner built in.
 
-[![Build](https://img.shields.io/github/actions/workflow/status/SeventhSG/Torrent7/build.yml?branch=main&style=flat-square&label=build&color=E8A33D&labelColor=1A1714)](https://github.com/SeventhSG/Torrent7/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/SeventhSG/Torrent7?style=flat-square&color=E8A33D&labelColor=1A1714)](https://github.com/SeventhSG/Torrent7/releases/latest)
-[![License](https://img.shields.io/github/license/SeventhSG/Torrent7?style=flat-square&color=E8A33D&labelColor=1A1714)](LICENSE)
-[![Windows and Linux](https://img.shields.io/badge/Windows%20%7C%20Linux-x64%20%7C%20arm64-E8A33D?style=flat-square&labelColor=1A1714)](#requirements)
+[![Build](https://img.shields.io/github/actions/workflow/status/SeventhSG/Torrent7/build.yml?branch=main&label=build&style=flat-square&color=CE6233&labelColor=17181B)](https://github.com/SeventhSG/Torrent7/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/SeventhSG/Torrent7?style=flat-square&color=CE6233&labelColor=17181B)](https://github.com/SeventhSG/Torrent7/releases/latest)
+[![License](https://img.shields.io/github/license/SeventhSG/Torrent7?style=flat-square&color=CE6233&labelColor=17181B)](LICENSE)
+[![Windows and Linux](https://img.shields.io/badge/Windows%20%7C%20Linux-x64%20%7C%20arm64-CE6233?style=flat-square&labelColor=17181B)](#requirements)
 
-## [Download Torrent7](https://github.com/SeventhSG/Torrent7/releases/latest)
+**[Download](https://github.com/SeventhSG/Torrent7/releases/latest)** &nbsp;&nbsp; [What is new](#new-in-10) &nbsp;&nbsp; [Get started](#get-started-in-a-minute) &nbsp;&nbsp; [Build it](#build-it-yourself)
 
-Free. Open source. One file, nothing else to install. Now written in Rust.
+<br>
+
+<img src="assets/screens/main.png" alt="Torrent7 downloading: the transfer table, live speeds with a graph, and the piece map of the selected torrent" width="100%">
 
 </div>
 
----
+## New in 1.0
 
-<img src="assets/app.png" alt="Torrent7: transfer views in the sidebar and the torrent table" width="100%">
+Torrent7 Rust is a full rewrite. Same job, same settings and torrent list, a new engine and a new face.
+
+- **A new engine.** [libtorrent](https://libtorrent.org), the one inside qBittorrent and Deluge.
+- **A new interface** in graphite and rust, with names in every script drawn properly.
+- **Control from the tray** without opening the window.
+- **Create torrents** from any file or folder and seed them straight away.
+- **When everything has finished:** quit, sleep or shut down, with a minute to change your mind.
+- **One program, nothing else to install.** No .NET, no Visual C++ runtime.
+
+### Light on your PC
+
+| Idle, with an empty list | 0.2.0 | 1.0 |
+| --- | --- | --- |
+| Memory (working set) | 167 to 175 MB | about 32 MB |
+| Private memory | about 152 MB | about 10 MB |
+| Threads | 63 | 16 to 18 |
+
+Measured on one Windows 11 PC. The 1.0 runs had DHT and outside networking switched off, so expect
+somewhat higher figures in everyday use.
+
+## A closer look
+
+<table>
+<tr>
+<td width="50%"><img src="assets/screens/add.png" alt="The add dialog warning about a program posing as a video"></td>
+<td width="50%"><img src="assets/screens/files.png" alt="Choosing files and their priority"></td>
+</tr>
+<tr>
+<td><b>It warns you first.</b> A program dressed up as a video is called out before it is on your disk.</td>
+<td><b>Take only what you want.</b> Untick files or raise their priority, before or during a download.</td>
+</tr>
+<tr>
+<td><img src="assets/screens/settings.png" alt="The settings page"></td>
+<td><img src="assets/screens/create.png" alt="The create a torrent dialog"></td>
+</tr>
+<tr>
+<td><b>Settings in plain words,</b> each with a line saying what it changes.</td>
+<td><b>Share your own files.</b> Make a .torrent and start seeding it in one step.</td>
+</tr>
+</table>
+
+<sub>Screenshots show the app moving sample data between two copies on one machine, with DHT off.</sub>
 
 ## Get started in a minute
 
@@ -73,6 +116,9 @@ For virus scans of finished downloads, install ClamAV (`sudo apt install clamav`
 - Windows 10 or 11, x64
 - A 64 bit Linux desktop, x64 or arm64, as new as Ubuntu 22.04, with GTK 3 and fontconfig
 - Nothing else. There is no runtime to install.
+
+The Linux builds are compiled and tested automatically, but have not yet been tried by hand on a real desktop.
+Please [open an issue](https://github.com/SeventhSG/Torrent7/issues) if something is off.
 
 ### "Windows protected your PC"
 
