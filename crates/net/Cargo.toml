@@ -1,0 +1,13 @@
+[package]
+name = "t7-net"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"
+t7-core = { path = "../core" }
+ureq = "3"
