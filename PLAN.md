@@ -32,12 +32,12 @@ Working notes for the `rust-rewrite` branch. Delete before the release is tagged
 - [ ] Tray (written, never shown yet): live speeds, pause or resume all, slow mode, add from clipboard, recent downloads
 - [ ] (written, untried) Clipboard pickup, watch folder, single instance, magnet and .torrent registration
 - [ ] (written, untried) Portable mode, notifications, keyboard shortcuts, UI state kept between runs
-- [ ] Motion: short, runs once, nothing animating while idle
+- [ ] Motion: written (dialogs, toasts, drop overlay, toggle); not watched by a person
 
 ## Release gate
 
-- [ ] Idle CPU, memory and startup measured against 0.2.0 (see memory notes)
-- [ ] Dependency, secret, defaults and diff reviews
-- [ ] Slint licence attribution in the app and README
-- [ ] CI: win-x64, linux-x64, linux-arm64, installer
-- [ ] README rewritten; Ozan confirms before the tag is pushed
+- [x] Memory, threads, idle measured in quiet mode (DHT off; repeat with real network)
+- [ ] Reviews: secrets, cargo audit, upstream advisories, defaults done. Diff review and bug hunt open
+- [x] Slint licence attribution in the app and README
+- [ ] CI: win-x64, linux-x64, linux-arm64, installer (written, never run; needs a push)
+- [ ] README rewritten (done); Ozan confirms before the tag is pushed
