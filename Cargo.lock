@@ -429,6 +429,7 @@ dependencies = [
 name = "t7-engine"
 version = "1.0.0"
 dependencies = [
+ "chrono",
  "cxx",
  "cxx-build",
  "t7-core",

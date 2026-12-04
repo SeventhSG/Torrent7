@@ -1,10 +1,20 @@
 //! A small rolling text log beside the settings, for the "it stopped downloading" reports.
 
-use std::{fs, io::Write, sync::Mutex};
+use std::{
+    fs,
+    io::Write,
+    sync::{Mutex, OnceLock},
+};
 
-use crate::paths::data_dir;
+use crate::paths::DataDir;
 
 static GATE: Mutex<()> = Mutex::new(());
+static TARGET: OnceLock<DataDir> = OnceLock::new();
+
+/// Nothing is written until the app says where, so tests never touch a real profile.
+pub fn init(dir: &DataDir) {
+    let _ = TARGET.set(dir.clone());
+}
 
 pub fn info(message: &str) {
     write("info", message)
@@ -17,12 +27,8 @@ pub fn error(message: &str) {
 }
 
 fn write(level: &str, message: &str) {
-    // Tests exercise error paths; they must not write into the real profile.
-    if cfg!(test) {
-        return;
-    }
+    let Some(dir) = TARGET.get() else { return };
     let _gate = GATE.lock().unwrap_or_else(|e| e.into_inner());
-    let dir = data_dir();
     let file = dir.log();
     // A log that cannot be written is not worth stopping a download over.
     let _ = fs::create_dir_all(&dir.root);

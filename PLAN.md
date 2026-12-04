@@ -20,12 +20,12 @@ Working notes for the `rust-rewrite` branch. Delete before the release is tagged
 ## Port checklist
 
 - [x] Formatting, input recognition, queue, schedule, settings, session, safety lists
-- [ ] libtorrent builds and links
-- [ ] Engine: add (file, magnet, hash, URL), remove, pause, resume, recheck, move
-- [ ] File selection and priorities, download in order, per torrent and global limits
-- [ ] Queue, seed ratio, slow mode, tracker boost (never on private torrents)
-- [ ] Encryption setting, DHT, LPD, UPnP, NAT-PMP, web seeds
-- [ ] Loopback download test
+- [x] libtorrent builds and links (2.1.3, Windows x64; Linux still to prove in CI)
+- [x] Engine: add (file, magnet, hash, URL), remove, pause, resume, recheck, move
+- [x] File selection and priorities, download in order, per torrent and global limits
+- [x] Queue, seed ratio, slow mode, tracker boost (never on private torrents)
+- [x] Encryption setting, DHT, LPD, UPnP, NAT-PMP, web seeds
+- [x] Loopback download tests (v1, hybrid, v2, encrypted, web seed, upgrade)
 - [ ] Speed test and "Tune to my line", update check, virus scan, VirusTotal
 - [ ] Window: table (sort, reorder, resize, choose columns), details, piece map, graph
 - [ ] Add dialog (file choice, free space), remove dialog, settings, speed test page
