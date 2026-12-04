@@ -1,7 +1,7 @@
 """Draws every raster Torrent7 ships: the window and tray icon, the Linux desktop icon and
 the README icon.
 
-The mark is a 7 whose stem turns into a download arrow, off-black on an amber tile. The
+The mark is a 7 whose stem turns into a download arrow, off-black on a rust tile. The
 outline is the same polygon as the mark in crates/app/ui/icons.slint, on a 100 by 100 grid. Run
 from the repository root:
 
@@ -14,8 +14,8 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "crates" / "app" / "assets"
 
-AMBER_TOP = (242, 172, 66)
-AMBER_BOTTOM = (219, 140, 36)
+RUST_TOP = (214, 106, 56)
+RUST_BOTTOM = (176, 76, 34)
 INK = (17, 18, 21)
 
 # One outline: bar, stem, arrowhead.
@@ -31,7 +31,7 @@ def draw(size: int) -> Image.Image:
     g = ImageDraw.Draw(tile)
     for y in range(big):
         t = y / (big - 1)
-        g.line([(0, y), (big, y)], fill=tuple(round(AMBER_TOP[i] * (1 - t) + AMBER_BOTTOM[i] * t) for i in range(3)) + (255,))
+        g.line([(0, y), (big, y)], fill=tuple(round(RUST_TOP[i] * (1 - t) + RUST_BOTTOM[i] * t) for i in range(3)) + (255,))
 
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     mask = Image.new("L", (big, big), 0)
@@ -47,7 +47,7 @@ def draw(size: int) -> Image.Image:
 
 
 def tray(tile, ink, pause_badge=None) -> Image.Image:
-    """The tray states: amber while data moves, graphite at rest, a pause badge in slow mode."""
+    """The tray states: rust while data moves, graphite at rest, a pause badge in slow mode."""
     big = 512
     img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
@@ -69,8 +69,8 @@ def main() -> None:
     frames[-1].save(ASSETS / "Torrent7.ico", sizes=[(s, s) for s in sizes], append_images=frames[:-1])
     draw(256).save(ASSETS / "Torrent7-256.png")
     draw(512).save(ROOT / "assets" / "icon-512.png")
-    accent, graphite, paper = (240, 169, 64, 255), (37, 39, 44, 255), (236, 237, 239, 255)
-    tray(accent, (22, 17, 10, 255)).save(ASSETS / "tray-moving.png")
+    accent, graphite, paper = (206, 98, 51, 255), (37, 39, 44, 255), (236, 237, 239, 255)
+    tray(accent, (23, 11, 5, 255)).save(ASSETS / "tray-moving.png")
     tray(graphite, paper).save(ASSETS / "tray-idle.png")
     tray(graphite, accent, accent).save(ASSETS / "tray-slow.png")
     print("wrote", ASSETS / "Torrent7.ico", ASSETS / "Torrent7-256.png", ROOT / "assets" / "icon-512.png")
